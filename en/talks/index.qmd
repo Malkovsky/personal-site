@@ -1,0 +1,23 @@
+---
+title: Talks
+title-block-banner: true
+toc: false
+---
+
+## 2026
+
+:::: {.grid .align-items-center}
+::: {.g-col-12 .g-col-md-5}
+<img class="img-fluid bg-white rounded p-2" src="../../talks/2026-succinct-ru/assets/wavelet-kolmogorov.svg" alt="Wavelet tree for the word КОЛМОГОРОВ">
+:::
+
+::: {.g-col-12 .g-col-md-7}
+### Succinct data structures
+
+[December 2026 · Slides in Russian]{.text-body-secondary}
+
+How do you search compressed text without unpacking it? Interactive examples show how wavelet trees and bit vectors answer queries, followed by benchmarks of compact tree representations in Pixie.
+
+[View slides](../../talks/2026-succinct-ru/index.html){.btn .btn-primary} [Source](https://github.com/Malkovsky/personal-site/tree/main/talks/2026-succinct-ru){.btn .btn-link}
+:::
+::::

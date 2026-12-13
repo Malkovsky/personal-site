@@ -1,0 +1,23 @@
+---
+title: Доклады
+title-block-banner: true
+toc: false
+---
+
+## 2026
+
+:::: {.grid .align-items-center}
+::: {.g-col-12 .g-col-md-5}
+<img class="img-fluid bg-white rounded p-2" src="../../talks/2026-succinct-ru/assets/wavelet-kolmogorov.svg" alt="Вейвлетное дерево для слова «КОЛМОГОРОВ»">
+:::
+
+::: {.g-col-12 .g-col-md-7}
+### Succinct-структуры данных
+
+[Декабрь 2026 · Слайды на русском языке]{.text-body-secondary}
+
+Как искать в сжатом тексте, не распаковывая его? На интерактивных примерах разберём, как вейвлетные деревья и битовые векторы отвечают на запросы. Затем сравним скорость работы компактных представлений деревьев в Pixie.
+
+[Смотреть слайды](../../talks/2026-succinct-ru/index.html){.btn .btn-primary} [Исходный код](https://github.com/Malkovsky/personal-site/tree/main/talks/2026-succinct-ru){.btn .btn-link}
+:::
+::::

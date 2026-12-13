@@ -6,7 +6,10 @@ echo "Building bilingual website..."
 echo ""
 
 # Quarto will not clean output directories outside each language project.
-rm -rf _site/en _site/ru
+rm -rf _site/en _site/ru _site/talks
+
+echo "Rendering shared presentations..."
+quarto render talks
 
 echo "[1/3] Rendering English version..."
 cd en

@@ -5,6 +5,10 @@ echo.
 REM Quarto will not clean output directories outside each language project.
 if exist _site\en rmdir /S /Q _site\en
 if exist _site\ru rmdir /S /Q _site\ru
+if exist _site\talks rmdir /S /Q _site\talks
+
+echo Rendering shared presentations...
+quarto render talks || exit /b 1
 
 echo [1/3] Rendering English version...
 cd en

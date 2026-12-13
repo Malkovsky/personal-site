@@ -21,6 +21,8 @@ website:
         href: blog/index.qmd
       - text: "Проекты"
         href: projects/index.qmd
+      - text: "Доклады"
+        href: talks/index.qmd
       # - text: "Публикации"
       #   href: publications.qmd
       - text: "Резюме"
