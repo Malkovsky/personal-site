@@ -58,6 +58,7 @@ format:
     theme: 
       light: [cosmo, ../styles/custom.scss]
       dark: [darkly, ../styles/custom.scss]
+    include-in-header: ../styles/goatcounter.html
     include-before-body: ../styles/theme-persistence.html
     toc: true
     toc-depth: 3

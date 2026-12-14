@@ -3,3 +3,5 @@ project:
   output-dir: ../_site/talks
   resources:
     - "*/assets/**"
+
+include-in-header: ../styles/goatcounter.html
