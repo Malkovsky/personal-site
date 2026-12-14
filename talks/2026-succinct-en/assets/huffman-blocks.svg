@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 174" font-family="Georgia, serif" fill="#143642">
+  <g font-size="21">
+    <text x="12" y="23">Block 1 · character 1 · bit 1</text>
+    <text x="480" y="23" font-weight="bold">Block 2 · character 6 · bit 13</text>
+  </g>
+  <g stroke-width="2">
+    <rect x="12" y="37" width="432" height="91" rx="8" fill="#f2f1eb" stroke="#879296"/>
+    <rect x="480" y="37" width="428" height="91" rx="8" fill="#ebf7fa" stroke="#1d6f8c"/>
+    <rect x="651" y="37" width="86" height="91" fill="#fff0d9" stroke="#bc6c25"/>
+  </g>
+  <g text-anchor="middle">
+    <g font-size="30">
+      <text x="55" y="76">K</text><text x="142" y="76">O</text><text x="228" y="76">L</text><text x="314" y="76">M</text><text x="401" y="76">O</text>
+      <text x="523" y="76">G</text><text x="608" y="76">O</text><text x="694" y="76" font-weight="bold">R</text><text x="780" y="76">O</text><text x="865" y="76">V</text>
+    </g>
+    <g font-family="monospace" font-size="25">
+      <text x="55" y="109">100</text><text x="142" y="109">0</text><text x="228" y="109">101</text><text x="314" y="109">1100</text><text x="401" y="109">0</text>
+      <text x="523" y="109">1101</text><text x="608" y="109">0</text><text x="694" y="109" font-weight="bold">1110</text><text x="780" y="109">0</text><text x="865" y="109">1111</text>
+    </g>
+    <g font-size="19">
+      <text x="228" y="158">Not read</text><text x="566" y="158">Skip</text><text x="694" y="158" font-weight="bold">Result</text><text x="823" y="158">Not read</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,670 @@
+---
+title: "Succinct data structures"
+lang: en
+bibliography: ../2026-succinct-ru/references.bib
+link-citations: true
+format:
+  revealjs:
+    theme: default
+    css: ../2026-succinct-ru/styles.css
+    width: 1600
+    height: 900
+    margin: 0.055
+    center: false
+    transition: fade
+    slide-number: c/t
+---
+
+## Formal classification {.smaller}
+
+$B$ denotes the information-theoretic minimum number of bits needed to represent objects of a given size.
+
+:::: {.columns .cards style="display: flex; align-items: stretch;"}
+
+::: {.column .fragment width="32%"}
+**Implicit** · $B + O(1)$
+
+![](../2026-succinct-ru/assets/heap.svg){width="90%" fig-alt="A six-element heap with three of the four positions on the last level filled. The array in level order: 9, 7, 5, 6, 3, 4."}
+
+Binary heap: all elements reside in an array. The array metadata takes up $O(1)$ words. A query needs another 2–3 words.
+:::
+
+::: {.column .fragment width="32%"}
+**Compact** · $O(B)$
+
+![](../2026-succinct-ru/assets/list.svg){width="90%" fig-alt="Each list node has one field for the key and another for a pointer to the next node."}
+
+Linked list or search tree: each node also stores one or more pointers.
+:::
+
+::: {.column .fragment width="32%"}
+**Succinct** · $B + o(B)$
+
+![](../2026-succinct-ru/assets/dfs.svg){width="90%" fig-alt="The DFS stack contains only the nodes on the highlighted path from the root."}
+
+During a DFS of a balanced tree, the stack holds $O(\log n)$ node IDs.
+:::
+::::
+
+## Why is this useful in practice?
+
+::: {.fragment}
+
+**Informally.** Think of succinct data structures as a form of compression that lets us answer the queries we care about without decompressing the entire object.
+
+![](assets/local-access.svg){width="64%" fig-align="center" fig-alt="A long strip shows the requested part of the object highlighted. Dashed lines connect it to the small section of the shorter, compressed strip that we need to read."}
+:::
+
+::: {.fragment .takeaway}
+**In practice.** Compact storage + $o(N)$ bit operations per query, where $N$ is the size of the representation in bits.
+:::
+
+## Example: Huffman coding {#huffman}
+
+Consider this code: O = `0`, K = `100`, L = `101`, M = `1100`, G = `1101`, R = `1110`, V = `1111`.
+
+The word “KOLMOGOROV” encodes to the bit string `10001011100011010111001111`. How do we find the eighth character?
+
+::: {.fragment}
+| Position | 1 | 2 | 3 | 4 | 5 | 6 | 7 | **8** | 9 | 10 |
+|:--------------|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-----:|:-:|:--:|
+| Character | K | O | L | M | O | G | O | **R** | O | V |
+| Code | `100` | `0` | `101` | `1100` | `0` | `1101` | `0` | **`1110`** | `0` | `1111` |
+
+The codeword for the eighth character starts at bit 18. Since codewords vary in length, we have to read the stream from the beginning unless we have an index.
+:::
+
+## Example: Huffman coding {#huffman-index}
+
+The simplest index stores the position of the first bit of each block of $k$ characters. Let’s take $k=5$.
+
+::: {.fragment}
+![](assets/huffman-blocks.svg){width="82%" fig-align="center" fig-alt="We skip the KOLMO block and use the index to jump to the GOROV block at bit 13. We skip G (1101) and O (0). Starting at bit 18, we read 1110 and return the eighth character: R."}
+:::
+
+::: {.fragment .takeaway}
+The smaller $k$ is, the shorter the scan, but the larger the index.
+:::
+
+## How large is the index for the Pixie source code? {#huffman-pixie .smaller}
+
+Pixie header files: **1 574 838 bytes** before compression, **960 965 bytes** after. Percentages in parentheses show the index size relative to the compressed size without the index.
+
+| Stride $k$ (chars) | Index size in bytes (4 bytes per entry) |
+|------------------:|---------------------------------------:|
+|                 8 |                       787 420 (81.94 %) |
+|                16 |                       393 712 (40.97 %) |
+|                32 |                       196 856 (20.49 %) |
+|                64 |                        98 428 (10.24 %) |
+|               128 |                        49 216 (5.12 %)  |
+|               256 |                        24 608 (2.56 %)  |
+|               512 |                        12 304 (1.28 %)  |
+|             1 024 |                         6 152 (0.64 %)  |
+|             4 096 |                         1 540 (0.16 %)  |
+
+## Which queries does this index support? {#archive-queries}
+
+::: {style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 100%;"}
+[✓]{style="color: #24733d; font-weight: bold;"} Give me $k$ bytes from the archive starting at offset $i$.
+
+[✗]{style="color: #aa3232; font-weight: bold;"} Give me $k$ lines starting at line $i$.
+:::
+
+## A wavelet tree for “KOLMOGOROV” {#wavelet-layout}
+
+![](assets/wavelet-kolmogorov.svg){width="94%" fig-align="center" fig-alt="Huffman tree for “KOLMOGOROV”: the code tree on the left and the same bits on the right, shown in letter order and grouped by wavelet tree node."}
+
+At each internal node, we record one bit for each letter that reaches it, preserving the order of the letters: `0` for left, `1` for right.
+
+## The letter at position $i$ {#wavelet-queries .smaller}
+
+:::: {.columns}
+::: {.column width="33%"}
+
+```python
+def access(root, i):
+    v = root
+    while not v.is_leaf():
+        x = v.bits[i]
+        i = v.bits.rank(x, i)
+        v = v.child[x]
+    return v.symbol
+```
+
+For a string $S$:
+
+$$
+\begin{aligned}
+&\operatorname{rank}_x(S,i)=& \\ &~~~~\bigl|\{j : 0\le j<i,\ S[j]=x\}\bigr|.&
+\end{aligned}
+$$
+
+For a bit string $B$:
+
+$$
+\begin{aligned}
+\operatorname{rank}_1(B,i)&=\sum_{j=0}^{i-1} B[j],\\
+\operatorname{rank}_0(B,i)&=i-\operatorname{rank}_1(B,i).
+\end{aligned}
+$$
+
+:::
+::: {.column style="width:66%;position:absolute;right:0;top:3.6em;"}
+
+```{=html}
+<div id="rank-choices" role="group" aria-label="Choose a position" style="display:flex;height:3em;align-items:flex-start;gap:.3em;justify-content:center"></div>
+<svg viewBox="0 0 1060 357" style="display:block;width:100%;margin:auto" aria-hidden="true">
+  <image href="assets/wavelet-kolmogorov.svg" width="1060" height="357"/>
+  <g id="rank-marks" fill="none" stroke="#ad5011" stroke-width="3"></g>
+</svg>
+<p id="rank-result" aria-live="polite" style="text-align:center"></p>
+```
+:::
+::::
+
+## The $k$-th occurrence of a letter {#wavelet-select .smaller}
+
+:::: {.columns}
+::: {.column width="33%"}
+
+```python
+def select(tree, x, k):
+    v = tree.leaf[x]
+    while v != tree.root:
+        b = v.incoming_bit
+        v = v.parent
+        k = v.bits.select(b, k)
+    return k
+```
+
+For a string $S$:
+
+$$
+\begin{aligned}
+&\operatorname{select}_x(S,k)=\\
+&\quad\min\{i : \operatorname{rank}_x(S,i+1)>k\}.
+\end{aligned}
+$$
+
+:::
+::: {.column style="width:66%;position:absolute;right:0;top:3.6em;"}
+
+```{=html}
+<div id="select-choices" role="group" aria-label="Choose a letter and a zero-based occurrence number" style="display:flex;height:3em;align-items:flex-start;gap:.45em;justify-content:center;text-align:center"></div>
+<svg viewBox="0 0 1060 357" style="display:block;width:100%;margin:auto" aria-hidden="true">
+  <image href="assets/wavelet-kolmogorov.svg" width="1060" height="357"/>
+  <g id="select-marks" fill="none" stroke="#ad5011" stroke-width="3"></g>
+</svg>
+<p id="select-result" aria-live="polite" style="text-align:center"></p>
+<script src="../2026-succinct-ru/assets/demo-steps.js"></script>
+<script src="assets/wavelet-rank.js"></script>
+```
+:::
+::::
+
+## What can we extract from the archive now? {#wavelet-archive .smaller}
+
+| WT query | Total time | How to answer it |
+|:---|:---|:---|
+| $k$ bytes starting at offset $i$ | $O(k+\ell)$ | Use `access` to read positions $[i,i+k)$. The number of edges traversed equals the length of the Huffman-encoded result in bits ($\ell$). |
+| $k$ lines starting at line $i$ | $O(d+\ell)$ | Use `select` on `\n` to find the range boundaries, then read the bytes with `access`. Each of the two searches traverses at most $d$ edges, where $d$ is the depth of the tree. |
+
+- `rank` and `select` on a bit string in $O(1)$ time [@jacobson1989space; @clark1996].
+- First description of the wavelet tree [@grossi2003].
+- Survey: *Wavelet Trees for All* [@navarro2014].
+- The *PivCo-Huffman* Huffman codec [@Zukowski2026PivCo].
+
+## What else can a wavelet tree do? {#wavelet-applications .smaller}
+
+| Problem | Query | Time |
+|:---|:---|:---|
+| Permutation [@navarro2014, § 4.2] |  For a permutation of length $n$, we can look up both $p[i]$ and $p^{-1}[i]$ using $n\log_2 n$ bits of space. | $O(\log n)$ |
+| Rectangle [@navarro2014, § 4.3] | How many points lie in the rectangle $(l, r)\times (b, t)$? | $O(\log U)$ |
+| Quantile [@navarro2014, § 6.2] | What is the $k$-th smallest value in `A[l:r]`? | $O(\log U)$ |
+| FM-index: WT over the BWT [@ferragina2005] | How many times does a pattern of length $m$ occur in the archive? | $O(m d)$ |
+
+## Rank in $O(1)$, select in $O(\log\log n)$ {#bitvector-rank-select .smaller}
+
+:::: {.columns}
+::: {.column width="49%"}
+**Two levels of counters** [@jacobson1989space]
+
+![](assets/rank-blocks.svg){width="98%" fig-alt="The bitvector B is divided into superblocks of K bits each. An enlarged view of the highlighted superblock shows its basic blocks of L bits each."}
+
+- Superblock: $K=\lceil(\log_2 n)^2\rceil$ bits. $R_K$ stores the number of ones from the start of $B$ up to the start of the superblock.
+- Basic block: $L=\lfloor(\log_2 n)/2\rfloor$ bits. $R_L$ stores the number of ones **from the start of the enclosing superblock** up to the start of the block.
+:::
+
+::: {.column width="49%"}
+**Rank: two counters and a lookup table**
+
+$$\operatorname{rank}_1(B,i)=R_K[s]+R_L[b]+T[u,t].$$
+
+Here $s$ and $b$ index the superblock and basic block in $B$, and $t$ is the offset within block $u$. The table gives the number of ones in the first $t$ bits.
+
+**Select: samples and lookup tables for basic blocks**
+
+Store the positions of the ones numbered $0,K,2K,\ldots$ and the end position $n$. The one numbered $k$ lies in the interval starting at sample $\lfloor k/K\rfloor$.
+
+Use binary search between consecutive samples to find the basic block, then look up the position within the block.
+:::
+::::
+
+## Index size {#bitvector-index-space .smaller}
+
+$K=\lceil(\log_2 n)^2\rceil$, $L=\lfloor(\log_2 n)/2\rfloor$. We take a sample every $K$ **ones** and start a new superblock every $K$ **bits**.
+
+| What we store | Number and size of entries | Total bits |
+|:---|:---|:---|
+| Global ranks $R_K$ | $O(n/K)$ entries of $O(\log n)$ bits each | $O(n/\log n)$ |
+| Local ranks $R_L$ | $O(n/L)$ entries of $O(\log K)$ bits each | $O(n\log\log n/\log n)$ |
+| Shared `rank` and `select` tables | $2^L$ bit patterns, each with $O(L)$ answers of $O(\log L)$ bits each | $O(\sqrt n\log n\log\log n)$ |
+| Samples and pointers to explicitly stored positions | $O(n/K)$ entries of $O(\log n)$ bits each | $O(n/\log n)$ |
+
+
+## Rank/select in practice {#bitvector-practice .smaller}
+
+:::: {.columns}
+::: {.column width="42%"}
+
+| Design choice | Practical guideline |
+|:---|:---|
+| Basic block $L$ | Most architectures fetch data from RAM in 512-bit blocks. SIMD can handle all operations within a block of this size. |
+| Superblock $K$ | $2^{12} \ldots 2^{16}$ bits to keep both the number of basic blocks per superblock and the superblock index small. |
+| Within a block | For `rank`, mask off the trailing bits and count ones with `popcount`. For `select` within a 64-bit word, use broadword techniques or `PDEP` + `TZCNT`. |
+| Finding the block for `select` | Linear scan with SIMD. |
+
+:::
+::: {.column width="56%"}
+
+| Implementation | Index / vector | rank₁, ns | select₁, ns |
+|:---|---:|---:|---:|
+| Vigna rank9 + select9 [@Vigna2008] | 56.25 % | 50.0 | 209.2 |
+| SDSL rank-v + MCL (0 and 1) [@gog2014] | 48.49 % | 52.4 | 203.3 |
+| PASTA flat-fs (SIMD) [@Kurpicz2022] | 3.52 % | 68.5 | 168.8 |
+| SPIDER [@Laws2024] | 3.81 % | 54.7 | 134.5 |
+| Orzo [@HoughBhatele2025] | 2.49 % | 97.1 | 239.6 |
+| 3-star [@KurpiczEtAl2025] | 0.78 % | 152.7 | 246.6 |
+| Pixie [@Malkovsky2026Pixie] | 3.56 % | 62.2 | 145.6 |
+
+:::
+::::
+
+## Example: a succinct array {#succinct-array .smaller}
+
+We store three nonempty strings: `A = ["ab", "cde", "f"]`. Both representations store the values contiguously: `V = abcdef`. How do we read `A[1]`?
+
+:::: {.columns}
+::: {.column width="48%"}
+**Offset array + values**
+
+`P = [0, 2, 5, 6]`
+
+The first three numbers mark the start of each string. The last marks the end of `V`.
+
+`V[P[1]:P[2]]` → `V[2:5]` → **`cde`**
+:::
+::: {.column width="48%"}
+**Bitmap + values**
+
+`B = 1010011`
+
+Ones mark the same boundaries: 0, 2, 5, and 6. Instead of reading `P[i]`, we compute $\operatorname{select}_1(B,i)$.
+
+The second and third ones are at positions 2 and 5, so we get **`cde`** again.
+:::
+::::
+
+::: {.takeaway}
+For $n$ nonempty strings of total length $m$, the offset array takes $(n+1)\lceil\log_2(m+1)\rceil$ bits. A bitmap with a `select` index takes $m+1+o(m)$ bits. The more frequent the boundaries, the more space the bitmap saves.
+:::
+
+## Level order unary degree sequence (LOUDS) {#louds .smaller}
+
+Number the nodes in level order, starting at zero. For a node with $d$ children, write $1^d0$: one 1 per edge and one 0 per node. Without a dummy root, this takes $2n-1$ bits in total.
+
+:::: {.columns}
+::: {.column width="45%"}
+**The bit group for node $v$** ends at $e=\operatorname{select}_0(B,v)$. It starts at $s=0$ for the root and at $s=1+\operatorname{select}_0(B,v-1)$ otherwise.
+
+$$\begin{aligned}
+\mathrm{degree}(v)&=e-s,\\
+\mathrm{child}(v,j)&=1+\operatorname{rank}_1(B,s)+j,\\
+\mathrm{parent}(v)&=\operatorname{rank}_0(B,\operatorname{select}_1(B,v-1)).
+\end{aligned}$$
+
+Child indices start at $j=0$. The root has no parent.
+:::
+::: {.column width="53%"}
+```{=html}
+<svg id="louds-tree" viewBox="0 0 530 245" style="width:100%;display:block" role="img" aria-label="A nine-node tree in which the root and node 3 each have three children"></svg>
+<div id="louds-bits" role="group" aria-label="Select a node’s bit group" style="display:flex;justify-content:center;gap:2px"></div>
+<p id="louds-result" style="text-align:center" aria-live="polite"></p>
+<script src="../2026-succinct-ru/assets/tree-example.js"></script>
+<script src="assets/louds.js"></script>
+```
+:::
+::::
+
+## Example: a trie {#louds-trie .smaller}
+
+:::: {.columns}
+::: {.column width="39%"}
+**LOUDS trie:**
+
+- Tree topology encoded in LOUDS.
+- An array of edge labels in breadth-first order.
+- Space: $(w+2)n$ bits, where $n$ is the number of nodes.
+:::
+::: {.column width="59%"}
+```{=html}
+<div id="trie-words" role="group" aria-label="Choose a word"><button type="button">CAPE</button> <button type="button">CAT</button> <button type="button">COT</button> <button type="button">COW</button></div>
+<svg id="trie-tree" viewBox="0 0 450 245" style="display:block;width:100%" role="img"></svg>
+<div><strong>LOUDS:</strong> <code id="trie-bits"></code></div>
+<div><strong>Labels:</strong> <code id="trie-labels"></code></div>
+<script src="assets/trie-demo.js"></script>
+```
+:::
+::::
+
+## BP and DFUDS {#bp-dfuds .smaller}
+
+:::: {.columns}
+::: {.column width="51%"}
+**excess:** $E(i)=2\operatorname{rank}_{(}(S,i)-i$ for the prefix $S[0:i)$.
+
+| Operation | Formula for both BP and DFUDS |
+|:---|:---|
+| `fwd(i,d)` | $\min\{j>i:E(j)=E(i)+d\}$ |
+| `bwd(i,d)` | $\max\{j<i:E(j)=E(i)+d\}$ |
+| `close(p)` | $\mathrm{fwd}(p,0)-1$ |
+| `open(q)` | $\mathrm{bwd}(q+1,0)$ |
+| `enclose(p)` | $\mathrm{bwd}(p,-1)$ |
+
+| [Operation](https://arxiv.org/html/0905.0768#S3) | BP: $v$ points to `(` | DFUDS: group $[v,q]$ |
+|:---|:---|:---|
+| `parent(v)` | $\mathrm{enclose}(v)$ | $1+\mathrm{prev}_{\tt )}(\mathrm{open}(v-1))$ |
+| `first_child(v)` | $v+1$ | $q+1$ |
+| `next_sibling(v)` | $\mathrm{fwd}(v,0)$ | $\mathrm{fwd}(v,-1)$ |
+| `child(v,i)` | $\mathrm{next\_sibling}^{i}(v+1)$ | $\mathrm{close}(q-1-i)+1$ |
+| `last_child(v)` | $\mathrm{open}(\mathrm{close}(v)-1)$ | $\mathrm{close}(v)+1$ |
+
+$\mathrm{prev}_{\tt )}(p)$: the position of the last `)` strictly before $p$, or $0$ if there is none.
+:::
+::: {.column width="47%"}
+```{=html}
+<svg id="paren-tree" viewBox="0 0 530 245" style="width:100%;display:block" aria-label="Select a tree node"></svg>
+<p><strong>BP:</strong> Write <code>(</code> when entering a node and <code>)</code> when leaving it.</p>
+<div id="bp-code" style="font:1.05em monospace"></div>
+<p><strong>DFUDS:</strong> Start with <code>(</code>, then write <code>(<sup>d</sup>)</code> when entering a node with <i>d</i> children.</p>
+<div id="dfuds-code" style="font:1.05em monospace"></div>
+<script src="assets/paren-tree.js"></script>
+```
+:::
+::::
+
+## RmM tree {#rmm-tree .smaller}
+
+```{=html}
+<div id="rmm-input" role="group" aria-label="BP parentheses by zero-based position" style="display:grid;grid-template-columns:repeat(36,minmax(0,1fr));font:.72em monospace"></div>
+<svg id="rmm-view" viewBox="0 0 900 238" style="display:block;width:100%" role="img" aria-label="Ternary RmM tree showing intervals, triples (Δ, m, M), and parentheses in the leaves"></svg>
+<script src="assets/rmm-demo.js"></script>
+```
+
+:::: {.columns}
+::: {.column width="48%"}
+Each leaf stores a block of BP parentheses. Each internal node covers K consecutive blocks [@NavarroSadakane2014]. The triple **$(\Delta,m,M)$** records the net change in `excess` and its minimum and maximum within the block.
+:::
+::: {.column width="48%"}
+To answer $fwd/bwd$ queries, climb the tree until you find the right block, then descend.
+
+:::
+::::
+
+::: {.takeaway}
+Most navigation operations take $O(\log n / \log\log n)$ time, including $lca$, $depth$, subtree size, and, in a forest, testing whether two nodes belong to the same tree.
+:::
+
+## How many bits does a tree with $n$ nodes need? {#tree-space .smaller}
+
+:::: {.columns}
+::: {.column width="39%"}
+**How many distinct trees are there?**
+
+| Number of trees | $\log_2$ of the number of trees |
+|:---|:---|
+| **Catalan:** $C_{n-1}=\frac1n\binom{2n-2}{n-1}$ | $2n-\tfrac32\log_2 n+O(1)$ |
+| **Cayley:** $n^{n-2}$ | $(n-2)\log_2 n$ |
+
+The Catalan number counts unlabeled, ordered rooted tree shapes. Cayley’s formula counts trees labeled $1,\ldots,n$ with unordered children and a fixed root.
+:::
+::: {.column width="59%"}
+**Space for navigation, in bits**
+
+| Representation | Down only | Down and up | Order required? |
+|:---|---:|---:|:---|
+| First child + next sibling | $2n\log_2 n$ | $3n\log_2 n$ | No |
+| CSR: offsets + child IDs | $2n\log_2 n$ | $3n\log_2 n$ | No |
+| BFS CSR: offsets only | $n\log_2 n$ | $2n\log_2 n$ | Yes |
+| Parent only | N/a | $n\log_2 n$ | No |
+| LOUDS / BP / DFUDS | $2n+o(n)$ | $2n+o(n)$ | Yes |
+
+The first three rows include a parent array for $O(1)$ upward navigation. With breadth-first numbering, CSR can also find the parent without this array by binary search over the offsets in $O(\log n)$ time.
+:::
+::::
+
+::: {.takeaway}
+LOUDS, BP, and DFUDS encode **topology**. Roughly speaking, the gap between the two theoretical lower bounds is the cost of storing a permutation.
+:::
+
+## Are succinct trees practical? {#practical-trees .smaller}
+
+:::: {.columns}
+::: {.column width="49%"}
+**CSR (Compressed Sparse Row)**
+
+```cpp
+struct CsrTree {
+    std::vector<std::size_t> offset; // n + 1
+    std::vector<std::size_t> child;  // n − 1
+    std::vector<std::size_t> parent; // n
+};
+```
+
+Let `a = offset[v]` and `b = offset[v + 1]`. The children occupy consecutive entries in `child[a:b]`.
+
+| Operation | CSR access |
+|:---|:---|
+| Parent | `parent[v]` |
+| $i$th child | `child[a+i]` |
+
+:::
+::: {.column width="49%"}
+**The cost of one step in a succinct tree**
+
+Moving to a parent, child, or sibling often takes **1 to 3 calls** to `rank`, `select`, or `fwd`. Each call returns the position needed for the next one.
+
+Each call may read **an entire base block**. With 512-bit blocks, that’s 64 bytes per block, even if all we need is one node ID.
+:::
+::::
+
+## How can we speed up succinct trees? {#tree-locality .smaller}
+
+:::: {.columns}
+::: {.column width="47%"}
+**1. Caching and prefetching**
+
+We keep the tree compressed but store explicit links for a small region. This lets us take several steps in a row without repeating `rank`, `select`, or `fwd` calls.
+
+
+- If queries follow a path from the root to a leaf, it pays to cache the top few levels.
+- In DFUDS/BP, small subtrees occupy contiguous runs of bits and can be unpacked.
+:::
+::: {.column .fragment width="51%"}
+**2. Block decomposition**
+
+![](assets/tree-locality.svg){width="100%" fig-alt="A tree split into seven blocks. The highlighted path passes through A, C, and G. Dashed lines mark transitions between blocks."}
+
+We split the tree into blocks, encode each block as a contiguous sequence, and use a smaller tree to represent the links between blocks. Any block encoding that’s easy to unpack will work. The simplest approach I know is to unpack `LOUDS` into `CSR`.
+
+:::
+::::
+
+## Benchmarks on trees with $2^{26}$ nodes {#tree-benchmarks .smaller}
+
+:::: {.columns}
+::: {.column width="32%"}
+**DFS with child enumeration**  
+ns per node
+
+| Tree | No cache | +512 KiB |
+|:---|---:|---:|
+| Pointer | 52.6 ns | — |
+| BFS CSR | 26.8 ns | — |
+| DFUDS | 59.2 ns | 16.0 ns |
+| LOUDS | 71.7 ns | 49.0 ns |
+| BP | 50.8 ns | 15.6 ns |
+| ForestCover | 13.1 ns | 13.1 ns |
+:::
+::: {.column width="32%"}
+**Tree path (root → leaf)**  
+ns per path
+
+| Tree | No cache | +512 KiB |
+|:---|---:|---:|
+| Pointer | 66.7 ns | — |
+| BFS CSR | 59.4 ns | — |
+| DFUDS | 1 506.9 ns | 35.5 ns |
+| LOUDS | 276.6 ns | 31.2 ns |
+| BP | 4 103.8 ns | 35.6 ns |
+| ForestCover | 206.3 ns | 30.1 ns |
+:::
+::: {.column width="32%"}
+**Tree path (random pair)**  
+µs per path
+
+| Tree | No cache | +512 KiB |
+|:---|---:|---:|
+| Pointer | 116.7 µs | — |
+| BFS CSR | 397.0 µs | — |
+| DFUDS | 325.4 µs | 366.6 µs |
+| LOUDS | 542.8 µs | 578.9 µs |
+| BP | 297.8 µs | 225.0 µs |
+| ForestCover | 223.2 µs | 262.5 µs |
+:::
+::::
+
+[Full benchmark results](https://malkovsky.github.io/pixie/benchmarks_trees.html)
+
+## Dynamic trees {#dynamic-trees .smaller}
+
+:::: {.columns}
+::: {.column width="49%"}
+**Let’s graft subtree X onto node C.**
+
+![](../2026-succinct-ru/assets/graft-tree.svg){width="100%" fig-alt="A has two children, B and C. B has one child, D. After insertion, C has a new child, X, whose children are Y and Z."}
+
+```{=html}
+<p><strong>BP:</strong> <code>((())<u>()</u>)</code> → <code>((())<u>(</u><mark>(()())</mark><u>)</u>)</code></p>
+<p><strong>DFUDS:</strong> <code>((()()))</code> → <code>((()())<mark>(</mark>)<mark>(()))</mark></code></p>
+```
+:::
+::: {.column width="49%"}
+**A string as a tree of blocks**
+
+The leaves store parentheses, and subtree sizes let us locate the insertion point $i$. We split the string and join the three pieces:
+
+```python
+left, right = split(S, i)
+S = join(join(left, X), right)
+```
+
+The original treap [@AragonSeidel1989] splits by key. The [implicit treap](https://cp-algorithms.com/data_structures/treap.html#implicit-treaps), which splits by position, is part of algorithmic folklore. Its `split` and `join` operations take $O(\log n)$ expected time. An alternative is the RRB-tree [@Stucki2015RRB].
+
+The authors of [@NavarroSadakane2014] describe sophisticated theoretical strategies for updating a B-tree to keep the space used by an RmM-tree within $\mathcal{O}(2n+n/log(n))$. I’ve never seen an implementation of these strategies.
+:::
+::::
+
+## Tiny pointers {#tiny-pointers .smaller}
+
+Both allocators manage an array of $n$ cells, each $b$ bits wide.
+
+:::: {.columns}
+::: {.column width="48%"}
+**Conventional allocator**
+
+```text
+Allocate() → p
+Access(p)  → cell
+Free(p)
+```
+
+The allocator returns an address `p`. Selecting one of $n$ cells takes $\lceil\log_2 n\rceil$ bits.
+:::
+::: {.column width="48%"}
+**Tiny allocator** [@Bender2025TinyPointers]
+
+```text
+AllocateTiny(key)     → t
+Deref(key, t)         → p
+Access(Deref(key, t)) → cell
+FreeTiny(key, t)
+```
+
+With up to $(1-1/k)n$ cells in use, the optimal length of `t` is:
+
+- fixed length: $\Theta(\log\log\log n + \log k)$ bits;
+- variable length: $\Theta(\log k)$ bits in expectation.
+:::
+::::
+
+::: {.takeaway}
+The table uses $nb+O(n)$ bits for the array and shared metadata. If we know the key, we only need to store `t`: `Deref(key, t)` recovers the address in $O(1)$ time. The address stays fixed until `FreeTiny`.
+:::
+
+## Tiny pointers: choosing between two buckets {#tiny-buckets .smaller}
+
+We divide $n$ cells into $n/k$ buckets of $k$ slots each. In the diagram, $n=24$ and $k=4$.
+
+![](assets/tiny-buckets.svg){width="78%" fig-align="center" fig-alt="Six buckets with four slots each. The two hash functions select buckets 1 and 4, with three occupied slots and one occupied slot, respectively. We choose bucket 4 and store the key in the free slot numbered 1."}
+
+`AllocateTiny` chooses the **less full** of the two buckets. In `t`, we store **1 bit** to identify the hash function and $\lceil\log_2 k\rceil$ bits for the slot number. Here `t = 1 | 01` means the second hash function and slot 1. `Deref` recovers the address: $4\cdot h_2(key)+1=17$.
+
+## Thank you! {#thanks}
+
+::: {style="text-align:center"}
+[![](../2026-succinct-ru/assets/pixie_repo.png){width="35%" fig-alt="Branded QR code with the Pixie logo"}](https://github.com/Malkovsky/pixie)
+
+[github.com/Malkovsky/pixie](https://github.com/Malkovsky/pixie)
+:::
+
+## References {#wavelet-reading .smaller}
+
+::: {#refs}
+:::
+
+```{=html}
+<script>
+(() => {
+  const refs = document.getElementById('refs');
+  const entries = Array.from(refs.querySelectorAll('.csl-entry'));
+  const first = refs.closest('section');
+  const end = first.nextElementSibling;
+  const perPage = Math.ceil(entries.length / 3);
+  const pages = 3;
+  for (let i = 0; i < pages; i++) {
+    const slide = i ? first.cloneNode(false) : first;
+    slide.classList.remove('scrollable');
+    if (i) {
+      slide.id = `${first.id}-${i + 1}`;
+      const list = refs.cloneNode(false);
+      list.removeAttribute('id');
+      list.append(...entries.slice(perPage*i, perPage*(i+1)));
+      slide.append(document.createElement('h2'), list);
+      first.parentNode.insertBefore(slide, end);
+    }
+    slide.querySelector('h2').textContent = `References (${i+1}/${pages})`;
+  }
+})();
+</script>
+```
