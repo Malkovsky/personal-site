@@ -1,0 +1,731 @@
+---
+title: "Fast Decision Tree Inference on CPUs"
+description: "How I built an inference engine that outperformed XGBoost, CatBoost, LightGBM, and engines from Google, Intel, and NVIDIA in most of my local CPU benchmarks."
+author: "Nikolay Malkovsky"
+date: "2026-12-23"
+categories: [C++, algorithms, SIMD, machine learning]
+image: "thumbnail.png"
+resources: [descent.svg, thumbnail.png]
+draft: false
+---
+
+![](title.png){width="100%" fig-alt="Left: CPU inference performance of Pixie and other engines. Right: bottom-up traversal of the root tile followed by parallel descents through three subtrees."}
+
+Lately I've been spending a lot of time on [efficient ways to represent and process trees](../../../../talks/2026-succinct-en/index.html). Somehow, decision trees had escaped my attention, even though they're right up my alley!
+
+**TL;DR**: I adapted a few algorithmic ideas from [Pixie](https://github.com/Malkovsky/pixie) and wrote several specialized compute kernels to build an inference engine for decision tree ensembles. On my Ryzen 7 8845HS (WSL2, single thread), Pixie with AVX-512 was faster than every other engine I tested on the same model in [222 out of 299 cases](#benchmarks) (23 models, 13 batch sizes). The competition included engines from Google (Yggdrasil Decision Forests), Intel (oneDAL), and NVIDIA (FIL), as well as two specialized model compilers, [lleaves](https://github.com/siboehm/lleaves) and TL2cgen.
+
+Along the way I put dynamic programming, bit masks, search algorithms for sorted arrays, and a few tricks from high-performance computing to good use. That's what this article is about.
+
+## A note on AI use
+
+I used AI extensively to write the code, run the experiments, and prepare the text and illustrations for this article. I, Nikolay Malkovsky, take full responsibility for the content, including any errors or inaccuracies.
+
+> **A note from the AI.** I opened the first draft of this article with a question: how many comparisons does it take to determine which leaf of a perfect binary decision tree of depth 5 a given sample will reach? Nikolay asked me to cut the question from the introduction. Since I've been allowed to add a few words of my own, I'll at least leave you with the answer: five are enough, but sometimes it's faster to do all 31.
+
+## What is decision tree inference?
+
+We'll use the fairly well-known [NYC Taxi](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) dataset as a running example. Since 2009, New York City has been publishing taxi trip records that include the distance, pickup time, passenger count, and fare. There was even a [Kaggle competition to predict taxi fares](https://www.kaggle.com/competitions/new-york-city-taxi-fare-prediction) using this data. We'll try our hand at the same task and, at the end of the article, see how fast we can run inference on a real model trained on this data.
+
+Here's a rudimentary model that uses just one feature, the distance `x` in miles:
+
+```python
+def fare(x):
+    if x <= 5:
+        return 10 if x <= 3 else 16
+    return 22 if x <= 7 else 30
+```
+
+Let's label the tests `x <= 5`, `x <= 3`, and `x <= 7` as $P,Q,R$ and the leaves, from left to right, as $A,B,C,D$. If a test passes, we go left. Otherwise, we go right.
+
+```text
+             P
+           /   \
+          Q     R
+         / \   / \
+        A   B C   D
+```
+
+I made up the fares in this example. We could estimate them from past trips, say, by taking the average fare in each of the four intervals. While we're at it, we could learn the interval boundaries too. And on the right branch, instead of checking the distance, we could check whether the trip starts at an airport with a flat fare. Choosing features, split conditions, and leaf values is precisely what training a decision tree entails.
+
+Distance is a *numerical feature*: we compare it with a threshold. The pickup location, on the other hand, is a *categorical feature*. We could assign numbers to all the airports in New York, but we're unlikely to care which airport has the higher number. We might well care whether we're leaving from one of two airports, JFK or LaGuardia (LGA). Replace the last test in `fare`, `x <= 7`, with a membership test for this set and we get the following tree:
+
+```{=html}
+<style>
+#taxi {max-width:680px; margin:1.6rem auto; color:#213f50; background:white; border-radius:8px; font:15px/1.45 system-ui,sans-serif}
+#taxi .inputs {display:flex; flex-wrap:wrap; gap:12px 32px; padding:16px 5%; border-bottom:1px solid #e2e9ec}
+#taxi .inputs > * {flex:1 1 215px; min-width:0; margin:0; padding:0; border:0}
+#taxi legend {float:none; font:inherit; margin:0 0 5px}
+#taxi b {float:right; font-variant-numeric:tabular-nums}
+#taxi input[type=range] {display:block; width:100%; height:36px; margin:5px 0 0; accent-color:#176685; cursor:pointer}
+#taxi .places {display:flex; padding:3px; border-radius:8px; background:#edf3f6}
+#taxi .places label {flex:1; position:relative; margin:0; cursor:pointer}
+#taxi .places input {position:absolute; opacity:0}
+#taxi span {display:block; text-align:center; padding:5px 7px; border-radius:6px}
+#taxi input:checked + span {background:#176685; color:white}
+#taxi input:focus-visible + span {outline:2px solid #b54d0a; outline-offset:2px}
+#taxi object {display:block; width:100%}
+</style>
+<figure id="taxi">
+  <div hidden>
+    <div class="inputs">
+      <label><b id="miles">6</b>Distance (miles)<input type="range" min="0" max="10" step="0.1" value="6" aria-label="Distance in miles"></label>
+      <fieldset><legend>Pickup location</legend>
+        <div class="places">
+          <label><input type="radio" name="pickup" value="JFK" checked><span>JFK</span></label>
+          <label><input type="radio" name="pickup" value="LGA"><span>LGA</span></label>
+          <label><input type="radio" name="pickup" value="Brooklyn"><span>Brooklyn</span></label>
+        </div>
+      </fieldset>
+    </div>
+    <output class="visually-hidden"></output>
+  </div>
+  <object id="descent" data="descent.svg" type="image/svg+xml" aria-label="Decision tree for calculating a taxi fare"></object>
+</figure>
+<script src="descent.js"></script>
+```
+
+Each node's number appears above it in the diagram. For a 6-mile trip from JFK, we go from the root to node 2 and from there to leaf 5. Shorten the trip by a mile and we won't even ask where it starts.
+
+Now we can replace `fare` with a single function that walks down any tree. `row` holds the feature values for one trip.
+
+```python
+def predict(nodes, row):
+    v = 0
+    while not nodes[v].is_leaf:
+        node = nodes[v]
+        x = row[node.feature]
+        if node.is_numeric:
+            go_left = x <= node.threshold
+        else:
+            go_left = x in node.categories
+        v = node.left if go_left else node.right
+    return nodes[v].value
+```
+
+A single tree like this has a rather unpleasant property. In the original `fare`, for example, increasing the distance from 5 to 5.01 miles raises the fare by a full six dollars. We could train another tree to predict the *residual* (the actual fare minus the fare predicted by the first tree) and add its prediction to the first tree's. Then we could do the same for the sum of the two trees, and so on. With squared error loss, that's roughly how gradient boosting works. It's still a competitive way to build models for tabular data like our trip records.
+
+From here on, let's assume someone has kindly supplied us with a few hundred such trees and all we have to do is sum their predictions. Applying a trained model is called *inference*. Notice that although we trained the trees sequentially, none of them needs the previous tree's prediction when we compute the sum.
+
+When a passenger opens the app to get a fare estimate, what matters is how long it takes to process one request (*latency*). If we want to know how much we would have earned last year under a new fare schedule, we're probably more interested in how many million trips we can process per second (*throughput*). In the latter case, we can afford to wait a little longer for the first result.
+
+## Speeding up inference {#optimization}
+
+What features of a modern CPU can we put to work even on a single core?
+
+- **SIMD** (*Single Instruction, Multiple Data*). One instruction can perform the same operation on several data elements at once. For example, AVX-512 lets us compare 16 pairs of `float` values in one instruction.
+- **ILP** (*Instruction-Level Parallelism*). A single CPU core can execute several independent instructions at once, including multiple SIMD instructions.
+- **OoO** (*Out-of-Order Execution*). Those instructions don't even have to be consecutive in the machine code. While one instruction waits for its operands to arrive from memory, the CPU can get on with later instructions.
+- **Branch prediction and speculative execution**. Before it knows the outcome of a test, the CPU can guess which branch the program will take and start executing the instructions on that branch. If it guesses wrong, though, it has to discard the results.
+
+You don't need to write assembly to take advantage of any of this. Modern compilers can vectorize and unroll loops, reorder instructions, and even eliminate some branches. And the CPU can predict branches and execute instructions out of order without any help from the compiler.
+
+Rewriting the Python code above in C, C++, or Rust and compiling it with standard optimization flags could easily give us an order-of-magnitude speedup. The compiler doesn't even need to know we're doing decision tree inference. We could go further and generate code for a specific ensemble, as [lleaves](https://github.com/siboehm/lleaves) and [Treebeard](https://github.com/asprasad/treebeard) do, for example.
+
+There's a small catch, though. Look at `predict` again. Until we know which node to visit next, we don't even know which feature we'll need on the next iteration. What's there to vectorize?
+
+If we change the algorithm itself, we may find that we can run several tests independently. Sometimes it's worth doing substantially more tests just to gain that independence.
+
+::: {.callout-note title="Note"}
+If you're new to the inner workings of modern CPUs, I recommend my article [An introduction to high-performance computing in C++ on CPUs](https://habr.com/ru/articles/1011014/) (in Russian).
+:::
+
+We can also approach the problem from a slightly different angle. If you've ever optimized matrix multiplication (GEMM), you may have wondered how large a block of the output matrix you can keep entirely in registers. The answer depends in part on how many SIMD registers you have, how many numbers fit in each, and how many registers you need to reserve for elements of the input matrices. You can then write a highly efficient routine (a *microkernel*) to compute one such block and build a general matrix multiplication routine around it for matrices of any size.
+
+What if we did the same for trees? We could write a few microkernels for trees of bounded size and reduce inference on an arbitrary ensemble to repeated calls to those microkernels. If you'll forgive a rather loose analogy, we'd have something like Tensor Cores, only for decision trees and on a CPU. You can see how this works in practice in [Pixie](https://github.com/Malkovsky/pixie/tree/v1.3.0/include/pixie/decision_tree).
+
+That leaves us with three questions. How do we cut a tree into tiles? How do we evaluate the tests in each tile quickly? And how do we use the results to find the right leaf?
+
+### Tiling
+
+Let's start with how to lay out the nodes in memory. Ideally, reading `nodes[v]` would also bring the nodes we'll need over the next few iterations into the cache. In depth-first order, the left child immediately follows its parent, but the right child could be several kilobytes away. In breadth-first order, the children sit next to each other, but both could be far from their parent.
+
+It turns out we can get the best of both layouts through *decomposition*, or *tiling*. Let's partition the tree into small connected pieces (*tiles*) with at most $T$ internal nodes each and store the nodes of each tile contiguously. Now all we need is a microkernel that can handle any tile of size up to and including $T$. [Treebeard](https://github.com/asprasad/treebeard/blob/12d2519bfe2b608664b5c2141bb02b6e5594abb9/docs/TileShapesAndLUT/TileShapesAndLUT.md), for example, uses a similar technique.
+
+::: {.callout-note title="Note"}
+The same idea works for compact tree representations. For example, [Pixie's `ForestCover`](https://github.com/Malkovsky/pixie/discussions/75#discussioncomment-19820379) partitions a tree into blocks of at most 256 nodes. To move from one node to a neighbor, we can afford to decompress the entire block. With a bit of luck, we can take the next few steps through the tree without decompressing anything else.
+:::
+
+We'll define the size of a tile as the number of tests in it. A tile of size $k$ has exactly $k+1$ exits: of the $2k$ edges leaving its nodes, $k-1$ lead to other nodes in the same tile. Each remaining edge takes us either to a leaf, where we return the result, or to another tile, where we repeat the process.
+
+#### Where to cut the tree
+
+Suppose we've got the microkernel figured out. There are usually several ways to cut a tree into tiles of size at most $T$. Which should we choose?
+
+![Two ways to tile the tree from `fare` with $T=2$. Suppose 90% of trips are at most 5 miles long. On the left, we need to switch tiles for 10% of trips. On the right, it's 90%.](tiling.svg){fig-alt="On the left, the first tile contains P and Q, so long trips require a jump to R. On the right, the first tile contains P and R, so short trips require a jump to Q."}
+
+We can use dynamic programming to find an optimal partition. Let's assign a weight $w_v$ to each node $v$ and define the cost of a partition as the sum of the weights of the tile roots. We'll break ties in favor of fewer tiles.
+
+For example, let $w_v$ be the probability of visiting $v$, either assuming all leaves are equally likely or using statistics from real requests. We visit a tile exactly when we visit its root, so the cost is the expected number of tiles visited. For any tree with at least one test, that's one more than the expected number of tile transitions: we always start in the root tile.
+
+This gives us a neat dynamic programming problem. For the subtree rooted at $v$, let's compute the minimum cost of a partition in which $s$ nodes, including $v$, will share a tile with the parent of $v$. We don't charge for that tile yet because we don't know where its root will be. When $s=0$, the entire subtree has been tiled and we've paid for all the tiles.
+
+For a leaf, the only defined state is $dp[v,0]=(0,0)$. For an internal node with children $l,r$, we get:
+
+$$
+\begin{aligned}
+dp[v,s] &= \min_{i+j=s-1}\big(dp[l,i]+dp[r,j]\big),\quad 1\le s\le T,\\
+dp[v,0] &= \min_{1\le s\le T}dp[v,s]+(w_v,1).
+\end{aligned}
+$$
+
+We add pairs componentwise, compare them lexicographically, and skip undefined states. We record the values of $i,j$ and $s$ that give the minima and reconstruct the partition starting from $dp[\mathrm{root},0]$.
+
+#### How long does the dynamic program take?
+
+We only run the dynamic program during preprocessing. If you're interested only in inference, feel free to skip ahead to [Processing features](#features).
+
+At first glance, the running time for a tree with $n$ internal nodes looks like $\mathcal O(nT^2)$. At the root alone we might well have to consider on the order of $T^2$ pairs. But how many pairs will we consider across the entire tree?
+
+Number the leaves from left to right. Suppose the left subtree has $L$ leaves and the right subtree has $R$. The left subtree has only $L-1$ internal nodes, so we need only consider $0\le i<L$. Similarly, $0\le j<R$, and of course $i+j<T$.
+
+Associate each pair $(i,j)$ with two leaves: start at the rightmost leaf of the left subtree and move $i$ positions to the left, then start at the leftmost leaf of the right subtree and move $j$ positions to the right. The resulting leaf numbers differ by $i+j+1\le T$.
+
+Could we consider the same pair of leaves at another node? No, because the node where we considered them is their lowest common ancestor. Conversely, we'll consider every pair of leaves whose numbers differ by at most $T$ at their lowest common ancestor. So for $T\le n$, we consider exactly
+
+$$
+\sum_{d=1}^T(n+1-d)=(n+1)T-\frac{T(T+1)}2
+$$
+
+pairs **regardless of the shape of the tree**. Both the running time and the space required for the tables are $\mathcal O(nT)$. [Implementation in Pixie](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/detail/partition.h#L13-L69).
+
+### Processing features {#features}
+
+Recall what `predict` did each time it reached a node. For a numerical feature, it compared the value with a threshold (`x <= 5`). For a categorical feature, it tested *set membership*, for example `airport in {JFK, LGA}`. If we have a thousand trees, how many times will we compare the distance of a single trip with 5 miles? And how many times will we discover that the very same trip started at JFK?
+
+#### Quantization
+
+Let's divide the range of a numerical feature into intervals (*bins*) and replace each value with the index of the bin it falls into. Following [CatBoost](https://catboost.ai/docs/en/concepts/quantization), we'll call this *quantization*. CatBoost chooses the bin boundaries before training even starts. Our job is simpler: the model is already trained, so we know all the thresholds.
+
+Let's collect all the thresholds the ensemble uses for distance, sort them, and remove duplicates. If the only thresholds we find are 3, 5, and 7 from the original `fare`, then as far as distance is concerned, no tree in the ensemble can tell a 3.01-mile trip from a 5-mile trip. Here's all we need to know about distance:
+
+![](bins.svg){fig-alt="Thresholds at 3, 5, and 7 miles divide the number line into four bins. Each threshold belongs to the bin on its left. The test x ≤ 5 passes in bins 0 and 1, giving the mask 1100."}
+
+The bin index equals the number of tests that failed. For a trip of exactly 5 miles, for instance, only `x <= 3` failed, so we're still in bin 1. We need to find the bin index only once for the entire ensemble.
+
+What if one tree tests $x<5$ and another tests $x\le5$? When removing duplicates, we keep both tests and put the strict inequality first. At $x=5$, the first test already fails while the second still passes. In other words, 5 gets a bin of its own. We'll reserve one more index for `NaN`, since different nodes may send us in different directions when a value is missing.
+
+The LightGBM model I trained on NYC Taxi for the [benchmarks](#benchmarks) has 100 trees and 3,000 tests, yet I found only 151 distinct distance thresholds. That's 152 intervals plus one value for `NaN`. The bin index fits in a byte, and we haven't rounded a single threshold.
+
+Now we have a choice. Let's go back to the three thresholds in the diagram above. How do we test `x <= 5` now?
+
+- We can test `bin in {0, 1}`. We'll need a set membership test for categorical features anyway. If we use it for numerical features too, we can run the same sequence of instructions at every internal node.
+- We can compare the bin index directly with a threshold: `bin <= 1`. Here we benefit from the smaller operands. A 512-bit register holds 8 `double` values or 64 one-byte bin indices.
+
+#### Testing set membership
+
+Allocate one bit per bin and set bits 0 and 1. That gives us the characteristic vector of the set $\{0,1\}$: `1100` (least significant bit on the left). For `airport in {JFK, LGA}`, number the airports and set the two corresponding bits in exactly the same way. If a missing value should take us left, set one more bit. And just like that, we've eliminated `if node.is_numeric` from `predict`.
+
+For the distance feature with 151 thresholds, one such test requires $\lceil153/8\rceil=20$ bytes. We can store identical sets just once. How much does it cost to test membership for 64 trips at once?
+
+For index `b`, we need the byte at index `b >> 3` and the mask `1 << (b & 7)`. We can compute both once per request per feature. Then we use `VPERMB` (AVX-512 VBMI) to select 64 bytes by index from a single 512-bit register. For each pair of bytes, `VPTESTMB` checks whether their bitwise AND is nonzero. We get 64 answers in a single 64-bit mask. Incidentally, it's perfectly fine for all 64 trips to select the same byte.
+
+One such register holds a table for 512 possible values. If four airlines have IDs 10, 20, 1000, and 2000, we can start by renumbering them. But if there are more than 512 distinct values, a single permutation won't do.
+
+<details>
+<summary>Testing set membership for 64 samples (AVX-512 VBMI and BW)</summary>
+
+```cpp
+// table holds 64 bytes. Each lane of offsets holds b >> 3,
+// and the corresponding lane of bits holds 1 << (b & 7) for the same sample.
+__mmask64 contains(__m512i table, __m512i offsets, __m512i bits) {
+    auto bytes = _mm512_permutexvar_epi8(offsets, table);
+    return _mm512_test_epi8_mask(bytes, bits);
+}
+```
+
+</details>
+
+#### Finding the bin index quickly {#bin-lookup}
+
+There's one small snag. Before all these optimizations, comparing a distance with 5 miles cost us exactly one comparison with 5 miles. Now we're about to run a binary search over an array of 151 numbers to answer the same question. Obviously, we're counting on reusing the result many times. Still, we'd like the search itself to be fast.
+
+If all our tests have the form `x <= threshold`, we need to count the thresholds strictly less than `x`. For a sorted array `cuts`, that's `bisect_left(cuts, x)` in Python or `std::lower_bound(cuts.begin(), cuts.end(), x) - cuts.begin()` in C++. If you think we can't possibly beat `std::lower_bound` here, I have good news for you.
+
+How would you use SIMD to solve this problem? We have at least two options. In the diagram, a 1 means `x` exceeds the threshold, so the original test `x <= threshold` fails.
+
+![](simd-search.svg){fig-alt="Top: compare eight distances with the threshold 5. Bottom: compare a single distance of 6 with thresholds 1 through 8. Only the first five thresholds are strictly less than 6."}
+
+**Multiple samples.** [CatBoost's AVX-512 implementation](https://github.com/catboost/catboost/blob/3199939d50cb24d66ea39eb039421df40501a77b/catboost/libs/model/cpu/simd.cpp#L414-L433) simply scans the thresholds in order. It compares each threshold with 16 feature values at once and increments the counters for samples where `threshold < x`.
+
+What if we ran 16 independent binary searches for those same 16 trips, one per lane of a vector of 16 `float` values? Everyone starts with the same threshold. By the second step, some lanes need the midpoint of the left half of the array, others the midpoint of the right half. If we have only 15 thresholds, we can keep them all in one register and pick the ones we need with a single `VPERMPS` instruction.
+
+<details>
+<summary>Binary search over 15 thresholds for 16 samples (AVX-512F)</summary>
+
+For simplicity, all the search examples below assume `float` values with no `NaN`s. The intrinsics require `<immintrin.h>`, and `std::popcount` also needs the C++20 header `<bit>`.
+
+```cpp
+__m512i bins(const float* cuts, __m512 x) {
+    auto keys = _mm512_maskz_loadu_ps(0x7fff, cuts);
+    auto rank = _mm512_setzero_si512();
+    for (int step = 8; step; step /= 2) {
+        auto delta = _mm512_set1_epi32(step);
+        auto idx = _mm512_add_epi32(rank, _mm512_set1_epi32(step - 1));
+        auto t = _mm512_permutexvar_ps(idx, keys);
+        auto passed = _mm512_cmp_ps_mask(t, x, _CMP_LT_OQ);
+        rank = _mm512_mask_add_epi32(rank, passed, rank, delta);
+    }
+    return rank;
+}
+```
+
+</details>
+
+**Multiple thresholds.** What if we have just one trip? Load 16 sorted thresholds into a register, compare them all with one distance, and count the set bits in the resulting mask. We've just picked one of 17 subtrees. If we store the separator keys in each subtree contiguously too, we get something very much like a B-tree. For a detailed account of this approach to binary search, see [Static B-Trees on Algorithmica](https://en.algorithmica.org/hpc/data-structures/s-tree/).
+
+<details>
+<summary>Choosing one of 17 subtrees (AVX-512F)</summary>
+
+```cpp
+unsigned find_child(const float* cuts, float x) {
+    auto keys = _mm512_loadu_ps(cuts);
+    auto passed = _mm512_cmp_ps_mask(keys, _mm512_set1_ps(x), _CMP_LT_OQ);
+    return std::popcount(static_cast<unsigned>(passed));
+}
+```
+
+</details>
+
+Let's look at how the same 15 thresholds are laid out in memory. To keep the diagram simple, we'll put just three numbers in each B-tree node. The highlighted thresholds are the ones we'll compare with a distance of 6.5 miles.
+
+![](search-layout.svg){fig-alt="For 6.5 miles, binary search visits thresholds 8, 4, 6, and 7 in sequence. In the B-tree, we read the block 4, 8, 12 first, then the block 5, 6, 7. Both searches return bin 6."}
+
+At the root of the B-tree we learn that $4 < x \le 8$, so we need the second of four children. It holds the thresholds 5, 6, and 7. That's six comparisons instead of four, but only two dependent steps.
+
+::: {.callout-note title="What about auto-vectorization?"}
+Try replacing the body of `find_child` with a single line:
+
+```cpp
+return std::count_if(cuts, cuts + 16, [x](float t) { return t < x; });
+```
+
+On my machine, GCC 13.3 with `-O3 -mavx2` compared 16 thresholds with `x` using two instructions, each operating on 8 `float` values. With `-O3 -mavx512f` it used one instruction for all 16. [On Godbolt](https://godbolt.org/z/fnMb9frxY) you can see two `vcmpltps` instructions in the first case and one `vcmpps` in the second. In both cases the compiler managed just fine without `std::execution::unseq`. You'll still have to rearrange the thresholds into B-tree order yourself so the 16 numbers you need are contiguous.
+:::
+
+**Multiple samples and multiple thresholds.** What's stopping us from combining the two approaches? Let's process 16 samples at once, comparing each with three thresholds. That takes three SIMD comparison instructions, all independent of one another. We get the benefit of both SIMD and ILP.
+
+We can use four-way search for the first few levels and switch to binary search when fetching the thresholds themselves gets too expensive. You can see where [Pixie](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/detail/hybrid_search.h) makes the switch.
+
+<details>
+<summary>One step of four-way search for 16 samples (AVX-512F)</summary>
+
+For SIMD across samples, it's convenient to store the first thresholds of all nodes at a given level together, then the second thresholds, then the third. For the four children in the diagram, we get `a = [1,5,9,13]`, `b = [2,6,10,14]`, `c = [3,7,11,15]`. Each lane of `idx` holds the index of a node at this level. In `step4`, these indices must be between 0 and 15 because the permutation uses only the low four bits of each index. All three permutations can run independently.
+
+```cpp
+__m512i step4(__m512 x, __m512i idx, __m512 a, __m512 b, __m512 c) {
+    auto passed = [=](__m512 keys) {
+        auto t = _mm512_permutexvar_ps(idx, keys);
+        return _mm512_cmp_ps_mask(t, x, _CMP_LT_OQ);
+    };
+    auto next = _mm512_slli_epi32(idx, 2);
+    auto one = _mm512_set1_epi32(1);
+    next = _mm512_mask_add_epi32(next, passed(a), next, one);
+    next = _mm512_mask_add_epi32(next, passed(b), next, one);
+    return _mm512_mask_add_epi32(next, passed(c), next, one);
+}
+```
+
+</details>
+
+### Traversing the forest {#parallelism}
+
+That takes care of transforming the features. Now recall what we gained by tiling the trees. We've reduced traversal of an arbitrary forest to solving the same problem over and over: given a tile, find the exit index for each sample in the batch. We know in advance that the tile has at most $T$ internal nodes.
+
+As with matrix multiplication, we can write several microkernels for this task and switch between them based on the batch size, the shape of the tile, and the CPU's capabilities.
+
+Where can we find independent computations?
+
+1. Across samples. We can run several samples through one tile at once.
+2. Across trees. We can run one sample through several trees at once.
+3. Within a tile. Even for a single sample, we can run the tests at several nodes at once.
+
+#### Interleaving {#interleaving}
+
+Think back to binary search for a moment. Until we compare `x` with the current threshold, we don't know the address to read the next one from. But if we need bin indices for several features, why wait until we've finished searching for the first before starting on the second?
+
+We can take one step in each search, then another step in each, and so on. While the CPU waits for the next threshold for one feature to arrive from memory, it can make progress on the others. This *interleaving* gives the CPU several independent instruction chains to work on.
+
+Now replace binary search with a walk down a decision tree. Where do we get several independent walks if we have just one sample? Well, we have a whole forest!
+
+Let's take eight trees and advance one step in each. We'll initialize `pos` with the root indices and use negative indices for leaves. Here's the main loop for numerical features:
+
+```cpp
+bool more;
+do {
+    more = false;
+    for (unsigned j = 0; j < 8; ++j) {
+        if (pos[j] < 0) continue;
+        const auto& node = trees[j][pos[j]];
+        pos[j] = node.child[ranks[node.column] > node.cut];
+        more |= pos[j] >= 0;
+    }
+} while (more);
+```
+
+Where did the `NaN` check go? We can store two copies of the bin index for each feature. For ordinary numbers the two values are identical. For `NaN` we store 0 in one copy and a number larger than any threshold index in the other. We know which copy to use at each node when we build the tree. In [Pixie](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/detail/packed_bottom.h#L351-L385), the auxiliary index for this traversal takes 8 bytes per internal node.
+
+The tables below give my subjective assessment of how well each approach uses the CPU. In the “Extra work” row, “Good” means there's little extra work. We'll compare running times separately.
+
+```{=html}
+<style>
+#parallelism .rating { padding: .15em .45em; border-radius: .35em; font-weight: 600; }
+#parallelism .good { background: #def3e8; color: #155940; }
+#parallelism .fair { background: #fff0c7; color: #704a08; }
+#parallelism .poor { background: #fce3df; color: #8c3027; }
+#parallelism table col { width: auto !important; }
+#parallelism table :is(th, td):nth-child(-n+2) { width: 1%; hyphens: none; overflow-wrap: normal; }
+#parallelism .rating { white-space: nowrap; }
+#parallelism table td:first-child { white-space: nowrap; }
+@media (max-width: 540px) {
+  #parallelism table td:first-child { white-space: normal; hyphens: auto; width: 26%; }
+  #parallelism table :is(th, td) { font-size: 14px; padding: .5em .25em; }
+  #parallelism table td:last-child { hyphens: auto; }
+  #parallelism .rating { padding-inline: .2em; }
+}
+</style>
+```
+
+| Criterion | Rating | Why |
+|:---|:---:|:---|
+| SIMD | [Poor]{.rating .poor} | This loop uses scalar operations to traverse the trees |
+| ILP / OoO | [Good]{.rating .good} | The eight traversals are independent |
+| Branch predictability | [Fair]{.rating .fair} | While all traversals are still running, `pos[j] < 0` is always false. After that it depends on path lengths |
+| Extra work | [Good]{.rating .good} | In each tree we visit only the nodes on the path we need |
+| Memory access | [Fair]{.rating .fair} | We learn the next node's address late, but we can read from several trees at once |
+
+We can interleave vector computations too. In the [hybrid search](#bin-lookup), for instance, we could advance several features one step each, comparing each feature's values with thresholds for 16 samples at a time.
+
+#### Top-down traversal
+
+How do we vectorize the traversal itself? Let's use the familiar tree from `fare` as a tile and run 64 samples through it. Let $P,Q,R$ denote the results of `x <= 5`, `x <= 3`, and `x <= 7`, respectively, and $A,B,C,D$ the exits from left to right. Each test now produces 64 bits, one per sample.
+
+Suppose 30 samples go left at the root and 34 go right. Which of those 30 reach leaf $A$? Test `x <= 3` for all 64 samples at once and keep only the matches that went left at the root. That gives us the mask `P & Q` for $A$, `P & ~Q` for $B$, and so on.
+
+In general, we need to track which samples reached each node. We'll pass them along as a bit mask called `active`. At the root, all 64 bits are set:
+
+```cpp
+void descend(const Node* node, uint64_t active) {
+    if (node->is_leaf) {
+        store_result(active, node->value);
+        return;
+    }
+
+    uint64_t mask = evaluate(node);  // test all 64 samples
+    uint64_t left = active & mask;
+    uint64_t right = active & ~mask;
+    if (left)  descend(node->left, left);
+    if (right) descend(node->right, right);
+}
+```
+
+We still haven't gotten rid of branches. For example, we could compare all 64 values of `x` with 3 before we even compare them with 5. But to decide whether it's worth doing that comparison at all, we have to wait for the result at the root.
+
+| Criterion | Rating | Why |
+|:---|:---:|:---|
+| SIMD | [Fair]{.rating .fair} | Some lanes may sit idle after a split |
+| ILP / OoO | [Poor]{.rating .poor} | Computing a child's mask requires its parent's mask |
+| Branch predictability | [Poor]{.rating .poor} | When few samples reach a node, it's hard to predict whether we'll need to visit both children |
+| Extra work | [Fair]{.rating .fair} | We skip subtrees with no active samples, but even one active sample means testing all 64 |
+| Memory access | [Fair]{.rating .fair} | We read each node once per batch, but the access order depends on the samples |
+
+#### Bottom-up traversal
+
+What if we removed the last two `if` statements and always visited both children? Then there's no reason to start at the root.
+
+For each sample, let's ask: which leaf would we reach **if we started at the current node**? At a leaf, we already know the answer. If we know the answers for both children, all we have to do is choose between them based on the test at the node itself.
+
+```cpp
+auto q = select(Q, A, B);
+auto r = select(R, C, D);
+auto result = select(P, q, r);
+```
+
+Here `select` returns its second argument if the first is true and its third otherwise. For `x = 4`, we get `q = B` and `r = C`. At the root we pick $B$. Why did we compute $C$ when we knew this sample would never enter the right subtree? Because it came along for the ride with the 34 samples that would.
+
+How many answers can we select with one instruction? A 512-bit register holds 8 `double` values. But if we store **tile exit indices**, one byte per sample is enough, and a single `_mm512_mask_blend_epi8` instruction can select answers for 64 samples. We'll fetch the actual leaf values from memory just once at the end.
+
+We can store a tile as a [small program](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/detail/bottom_up.h). We'll reserve the first 32 slots for exit indices, each replicated across all vector lanes. We'll see why 32 in a moment. Instruction $i$, counting from zero, writes its result to slot $32+i$. Number the exits of our tree from left to right and the program looks like this:
+
+```text
+32 = select(x <= 3,  0,  1)
+33 = select(x <= 7,  2,  3)
+34 = select(x <= 5, 32, 33)
+```
+
+Each instruction takes 6 bytes: one byte for each of the two operand indices, one for the column index, and another 3 for the offset into the predicate table. So `x <= 5` here stands for the familiar test for membership in a set of bins. Its result is exactly the mask we need for `blend`. We don't need to store a destination index: instruction `i` (counting from zero) writes its result to slot `32 + i`.
+
+We run the same program for any 64 samples. Although the comparison with 5 comes last in the program, the CPU can execute it before the first two `blend` results are ready. And it doesn't have to guess which branch we'll take.
+
+| Criterion | Rating | Why |
+|:---|:---:|:---|
+| SIMD | [Good]{.rating .good} | One `blend` selects exit indices for 64 samples |
+| ILP / OoO | [Good]{.rating .good} | All tests are independent. Only the parent's `blend` has to wait for the children's results |
+| Branch predictability | [Good]{.rating .good} | We run the same tile program for any set of samples |
+| Extra work | [Poor]{.rating .poor} | We process even the subtrees that no sample reaches |
+| Memory access | [Good]{.rating .good} | We read the tile program sequentially and use each 6-byte instruction for the entire batch |
+
+#### Path masks {#path-mask-traversal}
+
+So far we've vectorized traversal across samples. What if we have just one input sample? We'd still like to vectorize, but we're out of samples.
+
+Here's where an idea from [QuickScorer](https://doi.org/10.1145/2766462.2767733) comes in handy. Instead of one bit per sample, we'll use one bit per leaf. When building the data structure, list all the tests on the path from the root to each leaf. For example, $B$ requires $P$ and $\neg Q$, while $C$ requires $\neg P$ and $R$. We can check whether each path matches independently of all the others, so we can process 32 paths at once in an ordinary 32-bit register. We don't even need SIMD for that.
+
+Now keep only the left turns on each path. For $B$ we're left with just $P$, for $C$ just $R$, and for $D$ nothing at all. That seems absurd. For `x = 4`, three leaves match at once: $B$, $C$, and $D$. But if we take the **first matching leaf** from left to right, we get the right answer.
+
+To see why, notice that we made all the left turns required to reach the correct leaf, so it matches. Now pick any leaf to its left and look at the node where the paths from the root to these two leaves diverge. We went right there, but to reach the other leaf we'd have had to go left. That's precisely the requirement we kept. So none of the earlier leaves can match.
+
+Now associate each test with a bit mask of the leaves that require it to pass. If the test fails, cross out all those leaves. The least significant bit is on the left in the diagram.
+
+```{=html}
+<style>
+#path-masks {
+  max-width: 680px; margin: 1rem auto; background: white;
+  border: 1px solid #c9dfe7; border-radius: 14px; overflow: hidden;
+}
+#path-masks :is(img, svg) { display: block; }
+#path-masks div:not([hidden]) {
+  display: flex; justify-content: space-evenly; padding: 6px 0;
+  background: #f0f7fa; border-top: 1px solid #d5e6ed;
+}
+#path-masks button {
+  display: flex; align-items: center; gap: .4em; min-height: 44px;
+  padding: 0 .2em; border: 0; border-radius: 8px; background: transparent;
+  color: #143642; font: 600 clamp(14px, 3.8vw, 17px) sans-serif; cursor: pointer;
+}
+#path-masks button:focus-visible { outline: 2px solid #59468d; }
+#path-masks button span {
+  position: relative; width: 4.5em; border-radius: 2em; background: #ad5011;
+  color: white; font-size: .9em; line-height: 1.9; padding-left: 1.3em;
+}
+#path-masks button span::before {
+  content: ''; position: absolute; top: .25em; left: .25em;
+  width: 1.4em; height: 1.4em; border-radius: 50%; background: white;
+}
+#path-masks [aria-checked="true"] span { background: #176685; padding: 0 1.3em 0 0; }
+#path-masks [aria-checked="true"] span::before { transform: translateX(2.6em); }
+@media (prefers-reduced-motion: no-preference) {
+  #path-masks button span::before { transition: transform .16s ease; }
+}
+</style>
+<figure id="path-masks">
+  <img src="masks.svg" style="width:100%;max-width:680px" alt="With P and R true and Q false, leaf A is ruled out. Of B, C, and D, we pick B.">
+  <div hidden role="group" aria-label="Test results">
+    <button type="button" role="switch">P<span aria-hidden="true"></span></button>
+    <button type="button" role="switch">Q<span aria-hidden="true"></span></button>
+    <button type="button" role="switch">R<span aria-hidden="true"></span></button>
+    <output class="visually-hidden" aria-live="polite"></output>
+  </div>
+</figure>
+<script src="masks.js"></script>
+```
+
+Notice what happens with $R$. Switch its result to “no” and we cross out $C$ too, but the answer is still $B$. In an ordinary traversal we'd never even learn the value of $R$. You can experiment here by changing the test results independently, even though of course $x\le5$ and $x>7$ can't both be true.
+
+```cpp
+unsigned failed = 0;
+if (!P) failed |= 0b0011;
+if (!Q) failed |= 0b0001;
+if (!R) failed |= 0b0100;
+return values[std::countr_one(failed)];
+```
+
+`std::countr_one` counts consecutive ones starting at the least significant bit. We can never cross out the rightmost leaf because its path has no left turns. Notice that we can OR the masks together in any order. The shape of the tree no longer constrains us.
+
+There's one small problem left: we've replaced two `if` statements with three. And it's still not clear what any of this has to do with multiple trees.
+
+Remember that by now we already know the bin index. For every value of `x` in bin 1, i.e., $3<x\le5$, exactly one test fails: $Q$. Why compute the mask `0b0001` every time when we could store it at index 1 ahead of time?
+
+For each bin of feature `x`, let's precompute a row of masks, one per tree. For each tree, take the bitwise OR of the masks of all tests on `x` that fail in this bin. This needn't mark every unreachable leaf. Do the same for the other features. Now use each feature's bin index to select a row and take the bitwise OR of the selected rows. Unlike the bit table in the previous section, here a bin index selects an entire row and each bit represents a leaf.
+
+Now we can use SIMD. Each vector lane holds a 32-bit path mask for one tree. A single vector OR combines masks for 8 trees at once with AVX2 or 16 with AVX-512. And we need just **one** sample to do it.
+
+For $B$ rows and $M$ trees, the table takes $4BM$ bytes, including zeros for trees that don't use the corresponding feature at all. You can see how [Pixie](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/detail/path_mask.h) builds this table for trees that fit entirely in one tile.
+
+| Criterion | Rating | Why |
+|:---|:---:|:---|
+| SIMD | [Good]{.rating .good} | One vector OR combines masks for 8 or 16 trees at once |
+| ILP / OoO | [Good]{.rating .good} | We can load masks for different features independently and combine them in any order |
+| Branch predictability | [Good]{.rating .good} | We select a leaf without conditional branches |
+| Extra work | [Poor]{.rating .poor} | We read and combine even the all-zero masks |
+| Memory access | [Poor]{.rating .poor} | For each feature we read a whole row of masks for the entire forest from a large table |
+
+#### How big should a tile be?
+
+Remember the 5 versus 31 comparisons at the beginning of the article? Take a perfect binary tree of depth 5 and put it in a single tile. If all 64 samples reach the same leaf, a top-down traversal with the `active` mask takes just 5 vector comparisons. If at least one sample reaches each of the 32 leaves, it takes 31. Bottom-up traversal does 31 comparisons either way.
+
+The larger the tile, the less often we have to figure out where to go next and the more independent tests we can run at once. Cutting the tree into smaller tiles lets us skip entire tiles that no sample reaches.
+
+Path masks have a cost of their own. Add another full level to our tree. An ordinary descent takes one more comparison, but now we have to read and combine 64-bit masks instead of 32-bit ones. Only half as many trees fit in the same SIMD register.
+
+If we want the mask to fit in a `uint32_t`, we can choose $T=31$. Then a tile has at most [32 exits](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/detail/bottom_up.h#L46). That's also where the first 32 slots in the tile program came from. It's a convenient number, though not necessarily optimal.
+
+#### Traversing large trees {#large-trees}
+
+We know how to process individual tiles. How do we put our microkernels together to traverse an arbitrary tree? For each sample the microkernel returns a tile exit index. Beyond that exit lies either a leaf with the final answer or the root of the next tile.
+
+Let's run eight samples through the root tile. We already have answers for samples 0, 4, and 6. We'll group the rest by where they need to go next.
+
+```{=html}
+<style>
+#tile-batch {max-width:640px; margin:1.6rem auto; background:white; color:#213f50; border:1px solid #dce7ec; border-radius:8px; overflow:hidden}
+#tile-batch label {display:flex; align-items:center; gap:4%; padding:10px 5%; margin:0; background:#f5f9fb; border-bottom:1px solid #e2e9ec; font:15px/1.45 system-ui,sans-serif; white-space:nowrap}
+#tile-batch input {flex:1; min-width:0; height:36px; margin:0; accent-color:#176685; cursor:pointer}
+#tile-batch output {width:2em; line-height:2; text-align:center; font-weight:600; color:#176685; background:#e1eef4; border-radius:6px}
+#tile-batch :is(img, svg) {display:block; margin:0}
+</style>
+<figure id="tile-batch">
+  <div hidden>
+    <label for="batch-size">Batch size <input id="batch-size" type="range" min="1" max="8" value="8"> <output for="batch-size" aria-hidden="true">8</output></label>
+  </div>
+  <img src="tile-batch.svg" style="width:100%" alt="Samples 0, 4, and 6 finish in the root tile. Samples 1, 3, and 7 go to A, and 2 and 5 go to B. Only sample 1 moves from A to C.">
+</figure>
+<script src="tile-batch.js"></script>
+```
+
+At batch size 8, we end up with two mini-batches, each with its own `active` mask. Tile A gets a mask with bits 1, 3, and 7 set, and tile B gets one with bits 2 and 5 set. There's no need to move the data around in memory.
+
+Only one sample made it to tile C. No matter how many tiles it has left to visit, it won't pick up any more traveling companions. And who says we have to use the same algorithm for every tile?
+
+For example, with a large batch at the root, it's convenient to vectorize bottom-up traversal across samples. In tile C we could use path masks, with one bit per tile exit. We'd lose SIMD across trees here, though, and we'd need to store mask tables for every tile where we planned to use them.
+
+We can also do without extra tables. Remember how we [interleaved traversals](#interleaving) of different trees for a single sample? Now we have several samples in different tiles of the same tree. For example, we could advance samples 1, 3, and 7 in tile A and sample 2 in tile B by one step each.
+
+#### Choosing an algorithm
+
+We can choose a kernel when we enter the forest or when we move from one tile to another. In the latter case, we already know how many samples reached the next tile, and we've known its size and shape since we built the forest.
+
+Switching kernels isn't free, though. In fact, by the time we've figured out which kernel would be faster, we could have processed the whole tile.
+
+It takes experiments to find out which tiles justify that choice. Designing a good kernel dispatcher could easily be a research project in its own right. For an example of kernel selection at the entrance to the forest, see [Pixie](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/forest.h#L258-L279).
+
+## Benchmarks {#benchmarks}
+
+I ran all benchmarks on an AMD Ryzen 7 8845HS under WSL2, using a single thread pinned to one core. The charts show medians after warm-up. Inference time includes feature quantization but excludes loading and preparing the model.
+
+<details>
+<summary>Benchmark methodology</summary>
+
+I trained 11 regression models on 7,000 rows from the [LightGBM example](https://github.com/microsoft/LightGBM/tree/v4.6.0/examples/binary_classification):
+
+* LightGBM: 100 trees per model, with leaf limits of 31, 63, 127, and 255. For scikit-learn's `HistGradientBoostingRegressor`, I used only the two extremes.
+* XGBoost: 100 trees per model, with maximum depths of 10 and 8. For the second model, I added 84 noise features (`wide`).
+* CatBoost: 256 symmetric trees per model, at depths 5, 6, and 8.
+
+I also trained one model from each family on each of three datasets:
+
+* Airline: arrival delay in minutes from [nycflights13](https://nycflights13.tidyverse.org/reference/flights.html), divided by 600.
+* MTPL2: number of insurance claims from [freMTPL2freq](https://www.openml.org/d/41214).
+* NYC Taxi: fare in hundreds of dollars from the [January 2023 green taxi records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
+
+From each dataset I randomly selected 7,000 rows for training and another 4,096 for testing. All four libraries got the same rows. I limited LightGBM and scikit-learn to 31 leaves per tree and set the maximum tree depth to 10 for XGBoost and 6 for CatBoost.
+
+For each batch size I took the median of five runs over 4,096 rows. The LightGBM example has only 500 test samples, so I cycled through them as needed. I stored features as `float` and converted them to `double` ahead of time for lleaves 1.3.0. For Google YDF 0.17, I used the built-in benchmark with a target duration of 20 ms on preloaded columns. I checked YDF's predictions separately with `predict`.
+
+I built [Pixie v1.3.0](https://github.com/Malkovsky/pixie/tree/v1.3.0/include/pixie/decision_tree) with GCC 13.3 and `-O3 -march=native -DNDEBUG`. I used `ObliviousForest<float>` for CatBoost and `DecisionForest<float>` for the other models. On the test set, Pixie's predictions differed from the originals by at most $7.3\cdot 10^{-7}$.
+
+For LightGBM 4.6.0, I called `LGBM_BoosterPredictForMatSingleRowFast` for a single sample and `LGBM_BoosterPredictForMat` for batches. I used `XGBoosterPredictFromDense` for XGBoost 3.1.3, `CalcModelPredictionFlat` for CatBoost 1.2.8, and the Python `predict` method for scikit-learn 1.7.2.
+
+For NVIDIA nvForest (`ea778372`) and FIL (cuML 25.10), I used a depth-first node layout without autotuning. For nvForest, I had to replace single-leaf trees with trees containing one test and two identical leaves. The XGBoost model for NYC Taxi has 25 such trees, so nvForest had extra work to do. For Intel oneDAL 2026.2, the timing includes binding tables to the input and output buffers.
+
+I called ONNX Runtime 1.22.1, Treelite GTIL 4.5.1, and TL2cgen 1.0.0 through their native APIs. I prepared the tensors and `DMatrix` objects in advance. I compiled the code generated by TL2cgen with GCC and `-O3 -march=native`. I included [lleaves](https://github.com/siboehm/lleaves) only in comparisons on LightGBM models.
+
+</details>
+
+For the 222 wins out of 299 cases in the TL;DR, I counted each combination of model and batch size once. The engine with the lowest median inference time won, however small the gap. The summary chart below gives each model family equal weight instead.
+
+### Comparing engines
+
+I used Pixie's speed as the baseline of 1. The horizontal axis shows Pixie's inference time divided by each engine's time at batch size 1. The vertical axis shows the same ratio at batch size 4,096. Higher and farther right is better.
+
+```{=html}
+<figure id="bench-summary" class="forest-bench"><img src="cover.svg" alt="Engine speeds relative to Pixie at batch sizes 1 and 4,096."></figure>
+```
+
+I first took the geometric mean of the ratios across models within each family, then the geometric mean across families so all four had equal weight. An asterisk marks engines with results for only one family.
+
+Single-request times include API overhead. For example, on the depth-10 XGBoost model, `XGBoosterPredictFromDense` took 158 µs for one sample and 2.37 µs per sample at batch size 4,096. For scikit-learn the timing also includes the call from Python.
+
+You can inspect the results for each model separately. Both axes use logarithmic scales.
+
+```{=html}
+<style>
+.forest-bench {background:white;color:#182132;border:1px solid #dcdfe4;border-radius:8px;overflow:hidden;font:14px/1.4 Arial,sans-serif;font-variant-numeric:tabular-nums}
+.forest-bench :is(img,svg) {display:block;width:100%;height:auto}
+#bench-summary {position:relative}
+#bench-summary [data-engine] {cursor:pointer;pointer-events:all}
+#bench-summary svg:has(.selected) [data-engine]:not(.selected) {opacity:.28}
+#bench-summary .selected circle {stroke:#20344a;stroke-width:2}
+#bench-tip {position:absolute;pointer-events:none;background:white;border:1px solid #ccd6df;border-radius:7px;box-shadow:0 3px 14px #20344a22;padding:9px 12px;font-size:13px;max-width:calc(100% - 12px);box-sizing:border-box}
+#bench-tip div {margin-top:5px;border-top:1px solid #e3e5e8;padding-top:5px}
+.bench-controls,.sources-controls {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px;background:#f8f9fa;border-bottom:1px solid #e3e5e8}
+.bench-controls select {background:white;color:inherit;border:1px solid #dddfe4;border-radius:6px;padding:6px;max-width:100%;font:inherit;cursor:pointer}
+.bench-slider {display:flex;align-items:center;gap:10px;margin-left:auto}
+.bench-slider input {width:105px;accent-color:#007976}
+.bench-slider output {min-width:3em;font-weight:600}
+.bench-values {display:grid;grid-template-columns:repeat(3,1fr);margin:0 16px;padding:10px 0;border-top:1px solid #e3e5e8;gap:1px 18px}
+.bench-values button {display:flex;align-items:center;gap:6px;background:white;color:inherit;border:0;text-align:left;cursor:pointer;font:inherit;font-size:13px;padding:5px 2px}
+.bench-values button::before {content:'';width:9px;height:9px;border-radius:50%;background:var(--ink);flex:none}
+.bench-values button:hover {background:#f4f6f8}
+.bench-values button[aria-pressed=false] {color:#727988;text-decoration:line-through}
+.bench-values button[aria-pressed=false]::before {background:#d7dae0}
+.bench-values b {margin-left:auto;color:#475569;font-weight:500;white-space:nowrap}
+@media(max-width:760px){.bench-values{grid-template-columns:repeat(2,1fr);gap:0 10px;margin:0 9px}.bench-slider{margin:0}.bench-slider input{width:140px}.bench-values button{flex-wrap:wrap;font-size:12px;gap:3px}.bench-values b{flex-basis:100%;padding-left:12px}.bench-controls{padding:9px}}
+</style>
+<figure id="bench-curves" class="forest-bench"><img src="curves.svg" alt="Engine throughput by batch size for 100 trees with 31 leaves each."></figure>
+```
+
+At batch size 4,096 on the 31-leaf LightGBM model, Pixie took 105 ns per sample and lleaves took 305 ns. Intel oneDAL won on all five XGBoost models at this batch size. On the depth-10 model, Pixie took 1,396 ns per sample and oneDAL took 703 ns.
+
+### Latency and throughput
+
+Each point represents one engine running the selected model. The horizontal axis shows single-request latency and the vertical axis shows throughput at batch size 4,096.
+
+```{=html}
+<figure id="bench-plane" class="forest-bench"><img src="plane.svg" alt="Single-request latency and throughput at batch size 4,096 for a model with 100 trees of 31 leaves each."></figure>
+<script src="timings.js"></script>
+<script src="engines.js"></script>
+```
+
+### Pixie with and without AVX-512
+
+What if the CPU doesn't support AVX-512? I rebuilt Pixie with `-march=x86-64-v3` instead of `-march=native` and repeated the measurements on the same CPU. These flags change other compiler settings too, so I wouldn't attribute the entire speed difference to doubling the vector width. Here the baseline of 1 is the speed of the original library. I left its build unchanged.
+
+```{=html}
+<figure id="bench-sources" class="forest-bench"><img src="sources.svg" alt="Speedups of the two Pixie builds over the original libraries at batch size 4,096."></figure>
+<script src="sources.js"></script>
+```
+
+At batch size 4,096, the AVX-512 build was faster than the AVX2 build on all 23 models. Relative to XGBoost and CatBoost, respectively, I measured average speeds of 0.93× and 0.96× with AVX2 versus 2.30× and 1.26× with AVX-512. On `wide`, for example, Pixie's time per sample fell from 4,197 to 784 ns. XGBoost itself took 1,990 ns.
+
+### How much each optimization helped
+
+**Interleaving traversals.** On a synthetic forest of 128 perfect binary trees of depth 5 at batch size 256, interleaving eight independent traversals sped up traversal by about 1.8× both when all leaves were equally likely and when all samples followed the same path. Auto-vectorization was disabled.
+
+In a [separate experiment](https://github.com/Malkovsky/pixie/blob/v1.3.0/include/pixie/decision_tree/experimental/agentic_notes/decision-forest-experiments.md#L30-L34) on a chain of 31 tests, interleaving traversals of different tiles in the same tree almost doubled inference time on AVX-512.
+
+**Tiling.** What if we skipped dynamic programming and simply filled each tile in breadth-first order? To find out, I took 100 LightGBM trees with 255 leaves each and timed only the bottom-up traversal (AVX2, batch size 4,096). In all three cases, each tile held at most 31 tests.
+
+| Partitioning method | Tile visits per sample | Forest size (KiB) | ns/sample |
+|:---|---:|---:|---:|
+| Breadth-first | 199.9 | 1,137 | 3,535 |
+| DP, equally likely leaves | 181.2 | 680 | 3,284 |
+| DP, frequencies from the training set | 152.8 | 903 | 3,225 |
+
+Compared with breadth-first tiling, dynamic programming with equally likely leaves reduced traversal time by 7% and memory use by 40%. Using the training profile cut tile visits by another 16%, yet the number of SIMD kernel calls over the entire run actually rose slightly, from 125,882 to 126,600. The timing difference between the two DP variants was within the run-to-run variation.
+
+**Choice of traversal algorithm.** To compare masked top-down SIMD traversal with bottom-up traversal on AVX-512, I used the same forest of 128 depth-5 trees and a batch of 256 samples.
+
+![](depth-five.svg){fig-alt="Time per sample for top-down and bottom-up traversal, respectively: 81 and 153 ns for a shared path, 931 and 148 ns for equally likely leaves."}
+
+When all samples follow the same path, top-down traversal is 1.89× faster. When all leaves are equally likely, bottom-up traversal is 6.29× faster.
+
+Each sample's path still takes five comparisons. But when all leaves are equally likely, the paths of 64 samples together cover almost all 31 internal nodes on average. We save almost nothing on comparisons and still pay the cost of managing the masks.
+
+## Conclusion
+
+I have to admit, I was a little surprised by how much performance I could squeeze out of something as simple as walking down a binary tree.
+
+As with matrix multiplication, I couldn't come up with a single kernel for every occasion. Here, though, I have to account for the shape of the trees as well as the input dimensions and the CPU's instruction set. And sometimes the fastest way to get from the root to a leaf is to start at the leaves.
+
+You can find the implementation in [Pixie](https://github.com/Malkovsky/pixie/tree/v1.3.0/include/pixie/decision_tree). If you'd like to try it on your own models, you don't have to write any C++. Pixie also has a [Python API](https://pypi.org/project/pixie-py/) and a [command-line tool](https://github.com/Malkovsky/pixie-cli).

@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 470" font-family="Arial,sans-serif" font-size="14" role="img" aria-label="LightGBM · 31 лист: Пропускная способность">
+<rect width="100%" height="100%" fill="white"/>
+<text x="16" y="32" font-family="Georgia,serif" font-size="22" fill="#151d2b">Пропускная способность</text>
+<text x="16" y="55" text-anchor="start" fill="#596579">млн сэмплов/с · выше лучше</text>
+<text x="782" y="32" text-anchor="end" fill="#596579">LightGBM · 31 лист</text>
+<text x="782" y="55" text-anchor="end" fill="#596579">Значения при батче 4096</text>
+<path d="M62 400L578 400" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="405" text-anchor="end" fill="#596579">0,0625</text>
+<path d="M62 323L578 323" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="328" text-anchor="end" fill="#596579">0,25</text>
+<path d="M62 246L578 246" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="251" text-anchor="end" fill="#596579">1</text>
+<path d="M62 169L578 169" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="174" text-anchor="end" fill="#596579">4</text>
+<path d="M62 92L578 92" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="97" text-anchor="end" fill="#596579">16</text>
+<text x="62" y="424" text-anchor="middle" fill="#596579">1</text>
+<text x="148" y="424" text-anchor="middle" fill="#596579">4</text>
+<text x="234" y="424" text-anchor="middle" fill="#596579">16</text>
+<text x="320" y="424" text-anchor="middle" fill="#596579">64</text>
+<text x="406" y="424" text-anchor="middle" fill="#596579">256</text>
+<text x="492" y="424" text-anchor="middle" fill="#596579">1 020</text>
+<text x="578" y="424" text-anchor="middle" fill="#596579">4 100</text>
+<text x="320" y="451" text-anchor="middle" fill="#596579">Размер батча</text>
+<g data-engine="Pixie">
+<title>Pixie</title>
+<polyline points="62,256.98839696120075 105,254.82259402363144 148,254.5847146912168 191,250.61277490621092 234,252.731983805705 277,252.61579664186527 320,139.34190906501033 363,125.82998075313657 406,119.27145021568492 449,120.90337869319018 492,119.5050646427394 535,119.05391533079506 578,120.97914882741748" fill="none" stroke="#008078" stroke-linejoin="round" stroke-width="3"/>
+<circle cx="578" cy="120.97914882741748" r="4.5" fill="#008078" stroke="white"/>
+<path d="M582 120.97914882741748L606 120.97914882741748" stroke="#008078" stroke-dasharray="2 4"/>
+<text x="612" y="125.97914882741748" text-anchor="start" fill="#008078">Pixie</text>
+<text x="782" y="125.97914882741748" text-anchor="end" fill="#182132">9,5</text>
+</g>
+<g data-engine="lleaves">
+<title>lleaves</title>
+<polyline points="62,218.52028734595925 105,217.9020294161019 148,212.4202604279522 191,209.5640486334491 234,207.6624609547585 277,219.1074937642232 320,208.09071597707947 363,203.87352821344226 406,204.93851354259806 449,195.89331105052017 492,198.72194702104218 535,197.15169778564285 578,180.08803490769407" fill="none" stroke="#db6518" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="180.08803490769407" r="4.5" fill="#db6518" stroke="white"/>
+<path d="M582 180.08803490769407L606 180.08803490769407" stroke="#db6518" stroke-dasharray="2 4"/>
+<text x="612" y="185.08803490769407" text-anchor="start" fill="#db6518">lleaves</text>
+<text x="782" y="185.08803490769407" text-anchor="end" fill="#182132">3,28</text>
+</g>
+<g data-engine="Google YDF">
+<title>Google YDF</title>
+<polyline points="62,259.69999324074274 105,255.86233992093486 148,254.50048490812654 191,189.75288346577244 234,191.0033546224315 277,188.96179750390212 320,187.33176892601332 363,187.03778752614355 406,187.643036330808 449,187.92024099783805 492,191.66333992074902 535,188.97505240917073 578,188.90342402903494" fill="none" stroke="#7949c7" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="188.90342402903494" r="4.5" fill="#7949c7" stroke="white"/>
+<path d="M582 188.90342402903494L606 201.08803490769407" stroke="#7949c7" stroke-dasharray="2 4"/>
+<text x="612" y="206.08803490769407" text-anchor="start" fill="#7949c7">Google YDF</text>
+<text x="782" y="206.08803490769407" text-anchor="end" fill="#182132">2,8</text>
+</g>
+<g data-engine="Intel oneDAL">
+<title>Intel oneDAL</title>
+<polyline points="62,317.10044031832797 105,312.3761564690598 148,309.56649605678706 191,308.390208691163 234,306.7533565178217 277,305.76028454819254 320,306.97862278540015 363,272.4485348267193 406,248.9903697696015 449,246.89402313952326 492,243.66784619087102 535,250.050606595165 578,235.05382012870677" fill="none" stroke="#af7910" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="235.05382012870677" r="4.5" fill="#af7910" stroke="white"/>
+<path d="M582 235.05382012870677L606 235.05382012870677" stroke="#af7910" stroke-dasharray="2 4"/>
+<text x="612" y="240.05382012870677" text-anchor="start" fill="#af7910">Intel oneDAL</text>
+<text x="782" y="240.05382012870677" text-anchor="end" fill="#182132">1,22</text>
+</g>
+<g data-engine="NVIDIA FIL">
+<title>NVIDIA FIL</title>
+<polyline points="62,299.08121383690843 105,291.5708694940156 148,282.77023377477747 191,278.6563404983495 234,279.0877993190719 277,278.0925542454389 320,282.31669599690065 363,275.3924002022855 406,275.2151355136266 449,276.57962362921705 492,271.1785866229255 535,275.1156181847716 578,270.05359601749643" fill="none" stroke="#548a28" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="270.05359601749643" r="4.5" fill="#548a28" stroke="white"/>
+<path d="M582 270.05359601749643L606 298.0538201287068" stroke="#548a28" stroke-dasharray="2 4"/>
+<text x="612" y="303.0538201287068" text-anchor="start" fill="#548a28">NVIDIA FIL</text>
+<text x="782" y="303.0538201287068" text-anchor="end" fill="#182132">0,649</text>
+</g>
+<g data-engine="NVIDIA nvForest">
+<title>NVIDIA nvForest</title>
+<polyline points="62,299.5100388421824 105,286.7786839329172 148,278.2330571284821 191,273.17227633985067 234,276.0957757684896 277,274.2779017059226 320,276.92978927208225 363,277.37361334870343 406,271.4267032026574 449,271.1617103349756 492,269.822273718582 535,274.9260932676346 578,267.55896326394566" fill="none" stroke="#d34356" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="267.55896326394566" r="4.5" fill="#d34356" stroke="white"/>
+<path d="M582 267.55896326394566L606 277.0538201287068" stroke="#d34356" stroke-dasharray="2 4"/>
+<text x="612" y="282.0538201287068" text-anchor="start" fill="#d34356">NVIDIA nvForest</text>
+<text x="782" y="282.0538201287068" text-anchor="end" fill="#182132">0,678</text>
+</g>
+<g data-engine="TL2cgen">
+<title>TL2cgen</title>
+<polyline points="62,284.29704964156764 105,272.358603477874 148,256.21404035515224 191,258.3725742523911 234,243.52128377781244 277,260.9776048074589 320,238.33463084375225 363,236.023909713668 406,243.7062850364671 449,244.0267534876126 492,242.3374579453438 535,246.36697958205042 578,248.42874421414012" fill="none" stroke="#ac518f" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="248.42874421414012" r="4.5" fill="#ac518f" stroke="white"/>
+<path d="M582 248.42874421414012L606 256.0538201287068" stroke="#ac518f" stroke-dasharray="2 4"/>
+<text x="612" y="261.0538201287068" text-anchor="start" fill="#ac518f">TL2cgen</text>
+<text x="782" y="261.0538201287068" text-anchor="end" fill="#182132">0,957</text>
+</g>
+<g data-engine="ONNX Runtime">
+<title>ONNX Runtime</title>
+<polyline points="62,324.18540719587224 105,301.299676996047 148,300.8433264294657 191,286.4541939547872 234,287.80048501407356 277,285.39352302670534 320,287.4970384284984 363,268.33057597755953 406,269.83525352908293 449,274.2630664482666 492,274.12023971284003 535,270.1621259152017 578,275.3940695667621" fill="none" stroke="#1877bb" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="275.3940695667621" r="4.5" fill="#1877bb" stroke="white"/>
+<path d="M582 275.3940695667621L606 319.0538201287068" stroke="#1877bb" stroke-dasharray="2 4"/>
+<text x="612" y="324.0538201287068" text-anchor="start" fill="#1877bb">ONNX Runtime</text>
+<text x="782" y="324.0538201287068" text-anchor="end" fill="#182132">0,589</text>
+</g>
+<g data-engine="Treelite GTIL">
+<title>Treelite GTIL</title>
+<polyline points="62,367.87601969099444 105,361.36748829241503 148,362.15623433266626 191,357.09309363391964 234,364.65795818817253 277,367.3899736598392 320,366.02479879754964 363,352.9033365050923 406,355.8923762206517 449,361.6766881027406 492,358.9152502875298 535,358.2892054175107 578,363.31728102754937" fill="none" stroke="#85533b" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="363.31728102754937" r="4.5" fill="#85533b" stroke="white"/>
+<path d="M582 363.31728102754937L606 363.31728102754937" stroke="#85533b" stroke-dasharray="2 4"/>
+<text x="612" y="368.31728102754937" text-anchor="start" fill="#85533b">Treelite GTIL</text>
+<text x="782" y="368.31728102754937" text-anchor="end" fill="#182132">0,121</text>
+</g>
+<g data-engine="LightGBM">
+<title>LightGBM</title>
+<polyline points="62,303.75097078542626 105,334.24584195376565 148,320.2878803780699 191,309.87101109637877 234,304.2113881941652 277,301.57040502775527 320,302.5423783717331 363,302.423358898416 406,301.1058351137406 449,301.7951679135284 492,301.10047476212594 535,301.88895282636514 578,299.46396523413705" fill="none" stroke="#41557a" stroke-linejoin="round" stroke-width="2.2"/>
+<circle cx="578" cy="299.46396523413705" r="4.5" fill="#41557a" stroke="white"/>
+<path d="M582 299.46396523413705L606 340.0538201287068" stroke="#41557a" stroke-dasharray="2 4"/>
+<text x="612" y="345.0538201287068" text-anchor="start" fill="#41557a">LightGBM</text>
+<text x="782" y="345.0538201287068" text-anchor="end" fill="#182132">0,382</text>
+</g>
+</svg>

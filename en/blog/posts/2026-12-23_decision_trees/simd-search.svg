@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 368" font-family="sans-serif" font-size="21" fill="#213f50">
+  <rect width="600" height="368" fill="white"/>
+  <defs>
+    <g id="lanes">
+      <rect x="143" y="0" width="440" height="117" rx="8" fill="#edf3f6"/>
+      <path d="M198 0V117M253 0V117M308 0V117M363 0V117M418 0V117M473 0V117M528 0V117" stroke="white" stroke-width="3"/>
+      <text x="16" y="27">Distance x</text><text x="16" y="65">Threshold t</text><text x="16" y="105">t &lt; x</text>
+    </g>
+    <rect id="hit" y="78" width="52" height="39" rx="5" fill="#176685"/>
+  </defs>
+  <text x="16" y="29" font-weight="bold">One threshold for eight trips</text>
+  <text x="16" y="211" font-weight="bold">Eight thresholds for one trip</text>
+  <use xlink:href="#lanes" y="46"/><use xlink:href="#lanes" y="228"/>
+  <g transform="translate(0 46)">
+    <use xlink:href="#hit" x="254.5"/><use xlink:href="#hit" x="309.5"/><use xlink:href="#hit" x="419.5"/><use xlink:href="#hit" x="529.5"/>
+  </g>
+  <g transform="translate(0 228)">
+    <use xlink:href="#hit" x="144.5"/><use xlink:href="#hit" x="199.5"/><use xlink:href="#hit" x="254.5"/><use xlink:href="#hit" x="309.5"/><use xlink:href="#hit" x="364.5"/>
+  </g>
+  <g font-family="monospace" font-size="23">
+    <text x="164 219 274 329 384 439 494 549" y="73">24693817</text>
+    <text x="164 219 274 329 384 439 494 549" y="111" fill="#71548e">55555555</text>
+    <text x="164 219 384 494" y="151">0000</text><text x="274 329 439 549" y="151" fill="white">1111</text>
+    <text x="164 219 274 329 384 439 494 549" y="255" fill="#71548e">66666666</text>
+    <text x="164 219 274 329 384 439 494 549" y="293">12345678</text>
+    <text x="164 219 274 329 384" y="333" fill="white">11111</text><text x="439 494 549" y="333">000</text>
+  </g>
+</svg>

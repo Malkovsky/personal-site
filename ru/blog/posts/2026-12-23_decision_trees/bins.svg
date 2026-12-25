@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 232" font-family="sans-serif" font-size="21" text-anchor="middle" fill="#213f50">
+  <rect width="640" height="232" fill="white"/>
+  <text x="320" y="219">Маска для x ≤ 5</text>
+  <path d="M24 50H320V190H24Z" fill="#e6f4f8"/>
+  <path d="M320 50H616V190H320Z" fill="#f2f5f7"/>
+  <g stroke="#b6cbd3" stroke-dasharray="4 4">
+    <path d="M172 50V190M320 50V190M468 50V190"/>
+  </g>
+  <text x="64" y="32">x, мили</text>
+  <text x="172" y="32">3</text><text x="320" y="32" fill="#a34408" font-weight="bold">5</text><text x="468" y="32">7</text>
+  <path d="M23 50H617m-10 -6 10 6 -10 6" stroke="#213f50" stroke-width="2" fill="none"/>
+  <g fill="#176685"><circle cx="172" cy="50" r="5"/><circle cx="468" cy="50" r="5"/></g>
+  <circle cx="320" cy="50" r="7" fill="#c65a15"/>
+  <text x="98" y="87">x ≤ 3</text><text x="246" y="87">3 &lt; x ≤ 5</text><text x="394" y="87">5 &lt; x ≤ 7</text><text x="542" y="87">7 &lt; x</text>
+  <text x="98" y="121">Бин 0</text><text x="246" y="121" fill="#a34408" font-weight="bold">Бин 1</text><text x="394" y="121">Бин 2</text><text x="542" y="121">Бин 3</text>
+  <path d="M24 139H616" stroke="#b6cbd3"/>
+  <g font-size="26" font-weight="bold" fill="#176685">
+    <text x="98" y="174">1</text><text x="246" y="174">1</text>
+    <text x="394" y="174" fill="#607684">0</text><text x="542" y="174" fill="#607684">0</text>
+  </g>
+</svg>

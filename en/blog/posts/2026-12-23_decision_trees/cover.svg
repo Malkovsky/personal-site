@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 630" font-family="Arial,sans-serif" font-size="17">
+<rect width="100%" height="630" fill="white"/>
+      <text x="18" y="42" font-family="Georgia,serif" font-size="34" fill="#161f30">Decision tree inference on CPUs</text>
+      <text x="18" y="76" text-anchor="start" fill="#596579">Speed relative to Pixie · All models</text>
+      <text x="80" y="110" text-anchor="start" fill="#596579">Batch = 4096 (Throughput) ↑</text>
+<text x="1062" y="610" text-anchor="end" fill="#596579">Batch = 1 (Latency) →</text>
+<path d="M159.58333333333331 125L159.58333333333331 542" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="159.58333333333331" y="569" text-anchor="middle" fill="#596579">1/1024</text>
+<path d="M318.75 125L318.75 542" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="318.75" y="569" text-anchor="middle" fill="#596579">1/256</text>
+<path d="M477.9166666666667 125L477.9166666666667 542" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="477.9166666666667" y="569" text-anchor="middle" fill="#596579">1/64</text>
+<path d="M637.0833333333334 125L637.0833333333334 542" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="637.0833333333334" y="569" text-anchor="middle" fill="#596579">1/16</text>
+<path d="M796.25 125L796.25 542" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="796.25" y="569" text-anchor="middle" fill="#596579">1/4</text>
+<path d="M955.4166666666666 125L955.4166666666666 542" stroke="#354257" stroke-dasharray="2 4"/>
+<text x="955.4166666666666" y="569" text-anchor="middle" fill="#596579">1×</text>
+<path d="M80 542L1035 542" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="548" text-anchor="end" fill="#596579">1/64</text>
+<path d="M80 482.42857142857144L1035 482.42857142857144" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="488.42857142857144" text-anchor="end" fill="#596579">1/32</text>
+<path d="M80 422.8571428571429L1035 422.8571428571429" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="428.8571428571429" text-anchor="end" fill="#596579">1/16</text>
+<path d="M80 363.2857142857143L1035 363.2857142857143" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="369.2857142857143" text-anchor="end" fill="#596579">1/8</text>
+<path d="M80 303.7142857142857L1035 303.7142857142857" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="309.7142857142857" text-anchor="end" fill="#596579">1/4</text>
+<path d="M80 244.14285714285717L1035 244.14285714285717" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="250.14285714285717" text-anchor="end" fill="#596579">1/2</text>
+<path d="M80 184.57142857142856L1035 184.57142857142856" stroke="#354257" stroke-dasharray="2 4"/>
+<text x="70" y="190.57142857142856" text-anchor="end" fill="#596579">1×</text>
+<path d="M80 125L1035 125" stroke="#c5ced8" stroke-dasharray="2 4"/>
+<text x="70" y="131" text-anchor="end" fill="#596579">2×</text>
+<g data-engine="Pixie">
+<path d="M955.4166666666666 184.57142857142856L971.4166666666666 184.57142857142856" stroke="#008078" stroke-dasharray="2 4"/>
+<text x="971.4166666666666" y="190.57142857142856" text-anchor="start" fill="#008078">Pixie</text>
+<circle cx="955.4166666666666" cy="184.57142857142856" r="10" fill="#008078" stroke="white"/>
+</g>
+<g data-engine="lleaves">
+<path d="M961.628711950923 276.81079094696065L977.628711950923 276.81079094696065" stroke="#db6518" stroke-dasharray="2 4"/>
+<text x="977.628711950923" y="282.81079094696065" text-anchor="start" fill="#db6518">lleaves*</text>
+<circle cx="961.628711950923" cy="276.81079094696065" r="7" fill="#db6518" stroke="white"/>
+</g>
+<g data-engine="Google YDF">
+<path d="M844.4749600329988 303.6604552940191L860.4749600329988 303.6604552940191" stroke="#7949c7" stroke-dasharray="2 4"/>
+<text x="860.4749600329988" y="309.6604552940191" text-anchor="start" fill="#7949c7">Google YDF</text>
+<circle cx="844.4749600329988" cy="303.6604552940191" r="7" fill="#7949c7" stroke="white"/>
+</g>
+<g data-engine="Intel oneDAL">
+<path d="M756.3900595445383 297.8837218060636L740.3900595445383 297.8837218060636" stroke="#af7910" stroke-dasharray="2 4"/>
+<text x="740.3900595445383" y="303.8837218060636" text-anchor="end" fill="#af7910">Intel oneDAL</text>
+<circle cx="756.3900595445383" cy="297.8837218060636" r="7" fill="#af7910" stroke="white"/>
+</g>
+<g data-engine="NVIDIA FIL|NVIDIA nvForest">
+<path d="M757.0882809159983 385.97821732118746L741.0882809159983 409.97821732118746" stroke="#548a28" stroke-dasharray="2 4"/>
+<text x="741.0882809159983" y="415.97821732118746" text-anchor="end" fill="#548a28">NVIDIA FIL / nvForest</text>
+<circle cx="757.0882809159983" cy="385.97821732118746" r="7" fill="#548a28" stroke="white"/>
+</g>
+<g data-engine="TL2cgen">
+<path d="M793.0744103182159 363.2641248903436L809.0744103182159 363.2641248903436" stroke="#ac518f" stroke-dasharray="2 4"/>
+<text x="809.0744103182159" y="369.2641248903436" text-anchor="start" fill="#ac518f">TL2cgen</text>
+<circle cx="793.0744103182159" cy="363.2641248903436" r="7" fill="#ac518f" stroke="white"/>
+</g>
+<g data-engine="ONNX Runtime">
+<path d="M742.8801033296596 384.74950500108764L726.8801033296596 384.74950500108764" stroke="#1877bb" stroke-dasharray="2 4"/>
+<text x="726.8801033296596" y="390.74950500108764" text-anchor="end" fill="#1877bb">ONNX Runtime</text>
+<circle cx="742.8801033296596" cy="384.74950500108764" r="7" fill="#1877bb" stroke="white"/>
+</g>
+<g data-engine="Treelite GTIL">
+<path d="M627.3935646046365 507.30370028797427L643.3935646046365 507.30370028797427" stroke="#85533b" stroke-dasharray="2 4"/>
+<text x="643.3935646046365" y="513.3037002879743" text-anchor="start" fill="#85533b">Treelite GTIL</text>
+<circle cx="627.3935646046365" cy="507.30370028797427" r="7" fill="#85533b" stroke="white"/>
+</g>
+<g data-engine="LightGBM">
+<path d="M824.4681572016121 407.63348192073863L840.4681572016121 407.63348192073863" stroke="#41557a" stroke-dasharray="2 4"/>
+<text x="840.4681572016121" y="413.63348192073863" text-anchor="start" fill="#41557a">LightGBM*</text>
+<circle cx="824.4681572016121" cy="407.63348192073863" r="7" fill="#41557a" stroke="white"/>
+</g>
+<g data-engine="XGBoost">
+<path d="M504.8620088155797 256.1928943750134L520.8620088155797 256.1928943750134" stroke="#41557a" stroke-dasharray="2 4"/>
+<text x="520.8620088155797" y="262.1928943750134" text-anchor="start" fill="#41557a">XGBoost*</text>
+<circle cx="504.8620088155797" cy="256.1928943750134" r="7" fill="#41557a" stroke="white"/>
+</g>
+<g data-engine="CatBoost">
+<path d="M739.801645065241 204.29534663532348L755.801645065241 204.29534663532348" stroke="#41557a" stroke-dasharray="2 4"/>
+<text x="755.801645065241" y="210.29534663532348" text-anchor="start" fill="#41557a">CatBoost*</text>
+<circle cx="739.801645065241" cy="204.29534663532348" r="7" fill="#41557a" stroke="white"/>
+</g>
+<g data-engine="scikit-learn">
+<path d="M141.13954902202045 490.6432426325103L157.13954902202045 490.6432426325103" stroke="#41557a" stroke-dasharray="2 4"/>
+<text x="157.13954902202045" y="496.6432426325103" text-anchor="start" fill="#41557a">scikit-learn*</text>
+<circle cx="141.13954902202045" cy="490.6432426325103" r="7" fill="#41557a" stroke="white"/>
+</g>
+<text x="18" y="610" text-anchor="start" fill="#596579">* One family only</text>
+</svg>

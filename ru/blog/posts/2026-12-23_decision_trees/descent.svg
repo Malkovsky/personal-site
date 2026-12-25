@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 350" font-family="sans-serif" text-anchor="middle" fill="#213f50">
+  <style>
+    path {stroke:#bacbd2; stroke-width:2; fill:none; stroke-linecap:round}
+    .branch {fill:#577080; font-size:18px}
+    .active path {stroke:#c65a15; stroke-width:4}
+    .active > text {fill:#a34408; font-weight:bold}
+    .leaf rect {fill:#edf3f6}
+    .active .leaf rect {fill:#b64c09}
+    .active .leaf text {fill:white; font-weight:bold}
+    .index {font-size:16px; fill:#607684}
+    @media (prefers-reduced-motion:no-preference) {
+      path, rect, text {transition:fill .16s,stroke .16s,stroke-width .16s}
+    }
+  </style>
+  <rect width="600" height="350" fill="white"/>
+  <text class="index" x="300" y="24">0</text>
+  <text x="300" y="54" font-size="24" fill="#176685">Расстояние ≤ 5</text>
+  <g class="branch" id="n1">
+    <path d="M288 65C288 87 150 77 150 103"/>
+    <text x="209" y="73">да</text>
+  </g>
+  <g class="branch active" id="n2">
+    <path d="M312 65C312 87 450 77 450 103"/>
+    <text x="391" y="73">нет</text>
+  </g>
+  <g class="index"><text x="150" y="124">1</text><text x="450" y="124">2</text></g>
+  <g font-size="23">
+    <text x="150" y="153" fill="#176685">Расстояние ≤ 3</text>
+    <text x="450" y="153" fill="#71548e">Откуда ∈ {JFK, LGA}</text>
+  </g>
+  <g class="branch" id="n3">
+    <path d="M138 164C138 189 75 180 75 207"/>
+    <text x="81" y="178">да</text>
+    <g class="leaf" transform="translate(75 252)"><rect x="-48" y="-19" width="96" height="44" rx="11"/><text y="11" font-size="24">10 $</text></g>
+  </g>
+  <g class="branch" id="n4">
+    <path d="M162 164C162 189 225 180 225 207"/>
+    <text x="223" y="178">нет</text>
+    <g class="leaf" transform="translate(225 252)"><rect x="-48" y="-19" width="96" height="44" rx="11"/><text y="11" font-size="24">16 $</text></g>
+  </g>
+  <g class="branch active" id="n5">
+    <path d="M438 164C438 189 375 180 375 207"/>
+    <text x="381" y="178">да</text>
+    <g class="leaf" transform="translate(375 252)"><rect x="-48" y="-19" width="96" height="44" rx="11"/><text y="11" font-size="24">30 $</text></g>
+  </g>
+  <g class="branch" id="n6">
+    <path d="M462 164C462 189 525 180 525 207"/>
+    <text x="523" y="178">нет</text>
+    <g class="leaf" transform="translate(525 252)"><rect x="-48" y="-19" width="96" height="44" rx="11"/><text y="11" font-size="24">22 $</text></g>
+  </g>
+  <g class="index"><text x="75" y="226">3</text><text x="225" y="226">4</text><text x="375" y="226">5</text><text x="525" y="226">6</text></g>
+  <text id="trace" x="300" y="326" font-size="21">6 миль, JFK: 0 → 2 → 5</text>
+</svg>

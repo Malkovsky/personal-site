@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 437" font-family="Arial,sans-serif" font-size="14" fill="#20344a">
+<rect width="100%" height="100%" fill="white"/>
+      <text x="14" y="29" font-family="Georgia,serif" font-size="20">Pixie speedup · batch 4096</text>
+      <text x="14" y="53">Geometric mean across models</text>
+      <text x="14" y="77" fill="#007d91">● AVX2</text>
+<text x="114" y="77" fill="#7145be">● AVX-512</text>
+<text x="42" y="103" text-anchor="middle">1/2×</text>
+<path d="M42 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="133.85714285714286" y="103" text-anchor="middle">1×</text>
+<path d="M133.85714285714286 109V432" stroke="#526679" stroke-dasharray="none"/>
+<text x="225.71428571428572" y="103" text-anchor="middle">2×</text>
+<path d="M225.71428571428572 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="317.57142857142856" y="103" text-anchor="middle">4×</text>
+<path d="M317.57142857142856 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="409.42857142857144" y="103" text-anchor="middle">8×</text>
+<path d="M409.42857142857144 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="501.2857142857143" y="103" text-anchor="middle">16×</text>
+<path d="M501.2857142857143 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="593.1428571428571" y="103" text-anchor="middle">32×</text>
+<path d="M593.1428571428571 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="685" y="103" text-anchor="middle">64×</text>
+<path d="M685 109V432" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<rect y="110" width="100%" height="24" fill="#f6f7f9"/>
+<text x="14" y="127" font-weight="bold">LightGBM</text>
+<rect x="133.85714285714286" y="141" width="178.6163591922493" height="12" fill="#007d91"/>
+<text x="317.47350204939215" y="152" fill="#007d91">3.85×</text>
+<rect x="133.85714285714286" y="162" width="343.9541973707587" height="12" fill="#7145be"/>
+<text x="482.81134022790155" y="173" fill="#7145be">13.4×</text>
+<rect y="188" width="100%" height="24" fill="#f6f7f9"/>
+<text x="14" y="205" font-weight="bold">XGBoost</text>
+<rect x="124.38432081516892" y="219" width="9.472822041973942" height="12" fill="#007d91"/>
+<text x="138.85714285714286" y="230" fill="#007d91">0.931×</text>
+<rect x="133.85714285714286" y="240" width="110.43789571152277" height="12" fill="#7145be"/>
+<text x="249.29503856866563" y="251" fill="#7145be">2.3×</text>
+<rect y="266" width="100%" height="24" fill="#f6f7f9"/>
+<text x="14" y="283" font-weight="bold">CatBoost</text>
+<rect x="128.34432514644482" y="297" width="5.5128177106980445" height="12" fill="#007d91"/>
+<text x="138.85714285714286" y="308" fill="#007d91">0.959×</text>
+<rect x="133.85714285714286" y="318" width="30.413619460634123" height="12" fill="#7145be"/>
+<text x="169.27076231777698" y="329" fill="#7145be">1.26×</text>
+<rect y="344" width="100%" height="24" fill="#f6f7f9"/>
+<text x="14" y="361" font-weight="bold">scikit-learn</text>
+<rect x="133.85714285714286" y="375" width="324.89916416906794" height="12" fill="#007d91"/>
+<text x="463.7563070262108" y="386" fill="#007d91">11.6×</text>
+<rect x="133.85714285714286" y="396" width="471.9524614898694" height="12" fill="#7145be"/>
+<text x="610.8096043470123" y="407" fill="#7145be">35.2×</text>
+</svg>

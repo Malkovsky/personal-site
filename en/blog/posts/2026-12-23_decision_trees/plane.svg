@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 670" font-family="Arial,sans-serif" font-size="14" role="img" aria-label="LightGBM · 31 leaves: Latency vs. throughput">
+<rect width="100%" height="100%" fill="white"/>
+<text x="16" y="32" font-family="Georgia,serif" font-size="22" fill="#151d2b">Latency vs. throughput</text>
+<text x="16" y="55" text-anchor="start" fill="#596579">Batch 4096, million samples/s · higher is better</text>
+<text x="782" y="32" text-anchor="end" fill="#596579">LightGBM · 31 leaves</text>
+<path d="M62 400L772 400" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="405" text-anchor="end" fill="#596579">0.0625</text>
+<path d="M62 323L772 323" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="328" text-anchor="end" fill="#596579">0.25</text>
+<path d="M62 246L772 246" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="251" text-anchor="end" fill="#596579">1</text>
+<path d="M62 169L772 169" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="174" text-anchor="end" fill="#596579">4</text>
+<path d="M62 92L772 92" stroke="#cbd1d9" stroke-dasharray="2 4"/>
+<text x="53" y="97" text-anchor="end" fill="#596579">16</text>
+<text x="62" y="424" text-anchor="middle" fill="#596579">0.5</text>
+<text x="204" y="424" text-anchor="middle" fill="#596579">1</text>
+<text x="346" y="424" text-anchor="middle" fill="#596579">2</text>
+<text x="488" y="424" text-anchor="middle" fill="#596579">4</text>
+<text x="630" y="424" text-anchor="middle" fill="#596579">8</text>
+<text x="772" y="424" text-anchor="middle" fill="#596579">16</text>
+<text x="417" y="451" text-anchor="middle" fill="#596579">Request time, µs · batch 1 · lower is better</text>
+<g data-engine="Pixie">
+<title>Pixie</title>
+<path d="M244.5286329478054 120.97914882741748L266.52863294780536 120.97914882741748" stroke="#008078" stroke-dasharray="2 4"/>
+<circle cx="244.5286329478054" cy="120.97914882741748" r="6" fill="#008078" stroke="white"/>
+<text x="269.52863294780536" y="125.97914882741748" text-anchor="start" fill="#008078">Pixie</text>
+<circle cx="25" cy="485" r="5" fill="#008078" stroke="white"/>
+<text x="38" y="490" text-anchor="start" fill="#008078">Pixie</text>
+<text x="38" y="508" text-anchor="start" fill="#596579">1.22 µs · 9.5 M/s</text>
+</g>
+<g data-engine="lleaves">
+<title>lleaves</title>
+<path d="M102.64625462665494 180.08803490769407L124.64625462665494 180.08803490769407" stroke="#db6518" stroke-dasharray="2 4"/>
+<circle cx="102.64625462665494" cy="180.08803490769407" r="6" fill="#db6518" stroke="white"/>
+<text x="127.64625462665494" y="185.08803490769407" text-anchor="start" fill="#db6518">lleaves</text>
+<circle cx="285" cy="485" r="5" fill="#db6518" stroke="white"/>
+<text x="298" y="490" text-anchor="start" fill="#db6518">lleaves</text>
+<text x="298" y="508" text-anchor="start" fill="#596579">0.61 µs · 3.28 M/s</text>
+</g>
+<g data-engine="Google YDF">
+<title>Google YDF</title>
+<path d="M254.52984519962257 188.90342402903494L276.52984519962257 201.08803490769407" stroke="#7949c7" stroke-dasharray="2 4"/>
+<circle cx="254.52984519962257" cy="188.90342402903494" r="6" fill="#7949c7" stroke="white"/>
+<text x="279.52984519962257" y="206.08803490769407" text-anchor="start" fill="#7949c7">Google YDF</text>
+<circle cx="545" cy="485" r="5" fill="#7949c7" stroke="white"/>
+<text x="558" y="490" text-anchor="start" fill="#7949c7">Google YDF</text>
+<text x="558" y="508" text-anchor="start" fill="#596579">1.28 µs · 2.8 M/s</text>
+</g>
+<g data-engine="Intel oneDAL">
+<title>Intel oneDAL</title>
+<path d="M466.24058507019663 235.05382012870677L444.24058507019663 235.05382012870677" stroke="#af7910" stroke-dasharray="2 4"/>
+<circle cx="466.24058507019663" cy="235.05382012870677" r="6" fill="#af7910" stroke="white"/>
+<text x="441.24058507019663" y="240.05382012870677" text-anchor="end" fill="#af7910">Intel oneDAL</text>
+<circle cx="25" cy="533" r="5" fill="#af7910" stroke="white"/>
+<text x="38" y="538" text-anchor="start" fill="#af7910">Intel oneDAL</text>
+<text x="38" y="556" text-anchor="start" fill="#596579">3.6 µs · 1.22 M/s</text>
+</g>
+<g data-engine="NVIDIA FIL">
+<title>NVIDIA FIL</title>
+<path d="M399.78006142444144 270.05359601749643L421.78006142444144 298.0538201287068" stroke="#548a28" stroke-dasharray="2 4"/>
+<circle cx="399.78006142444144" cy="270.05359601749643" r="6" fill="#548a28" stroke="white"/>
+<text x="424.78006142444144" y="303.0538201287068" text-anchor="start" fill="#548a28">NVIDIA FIL</text>
+<circle cx="285" cy="533" r="5" fill="#548a28" stroke="white"/>
+<text x="298" y="538" text-anchor="start" fill="#548a28">NVIDIA FIL</text>
+<text x="298" y="556" text-anchor="start" fill="#596579">2.6 µs · 0.649 M/s</text>
+</g>
+<g data-engine="NVIDIA nvForest">
+<title>NVIDIA nvForest</title>
+<path d="M401.36170170363374 267.55896326394566L423.36170170363374 277.0538201287068" stroke="#d34356" stroke-dasharray="2 4"/>
+<circle cx="401.36170170363374" cy="267.55896326394566" r="6" fill="#d34356" stroke="white"/>
+<text x="426.36170170363374" y="282.0538201287068" text-anchor="start" fill="#d34356">NVIDIA nvForest</text>
+<circle cx="545" cy="533" r="5" fill="#d34356" stroke="white"/>
+<text x="558" y="538" text-anchor="start" fill="#d34356">NVIDIA nvForest</text>
+<text x="558" y="556" text-anchor="start" fill="#596579">2.62 µs · 0.678 M/s</text>
+</g>
+<g data-engine="TL2cgen">
+<title>TL2cgen</title>
+<path d="M345.2514558208469 248.42874421414012L367.2514558208469 256.0538201287068" stroke="#ac518f" stroke-dasharray="2 4"/>
+<circle cx="345.2514558208469" cy="248.42874421414012" r="6" fill="#ac518f" stroke="white"/>
+<text x="370.2514558208469" y="261.0538201287068" text-anchor="start" fill="#ac518f">TL2cgen</text>
+<circle cx="25" cy="581" r="5" fill="#ac518f" stroke="white"/>
+<text x="38" y="586" text-anchor="start" fill="#ac518f">TL2cgen</text>
+<text x="38" y="604" text-anchor="start" fill="#596579">1.99 µs · 0.957 M/s</text>
+</g>
+<g data-engine="ONNX Runtime">
+<title>ONNX Runtime</title>
+<path d="M492.3721512159444 275.3940695667621L470.3721512159444 319.0538201287068" stroke="#1877bb" stroke-dasharray="2 4"/>
+<circle cx="492.3721512159444" cy="275.3940695667621" r="6" fill="#1877bb" stroke="white"/>
+<text x="467.3721512159444" y="324.0538201287068" text-anchor="end" fill="#1877bb">ONNX Runtime</text>
+<circle cx="285" cy="581" r="5" fill="#1877bb" stroke="white"/>
+<text x="298" y="586" text-anchor="start" fill="#1877bb">ONNX Runtime</text>
+<text x="298" y="604" text-anchor="start" fill="#596579">4.09 µs · 0.589 M/s</text>
+</g>
+<g data-engine="Treelite GTIL">
+<title>Treelite GTIL</title>
+<path d="M653.5167479512004 363.31728102754937L631.5167479512004 363.31728102754937" stroke="#85533b" stroke-dasharray="2 4"/>
+<circle cx="653.5167479512004" cy="363.31728102754937" r="6" fill="#85533b" stroke="white"/>
+<text x="628.5167479512004" y="368.31728102754937" text-anchor="end" fill="#85533b">Treelite GTIL</text>
+<circle cx="545" cy="581" r="5" fill="#85533b" stroke="white"/>
+<text x="558" y="586" text-anchor="start" fill="#85533b">Treelite GTIL</text>
+<text x="558" y="604" text-anchor="start" fill="#596579">8.97 µs · 0.121 M/s</text>
+</g>
+<g data-engine="LightGBM">
+<title>LightGBM</title>
+<path d="M417.00358055923454 299.46396523413705L395.00358055923454 340.0538201287068" stroke="#41557a" stroke-dasharray="2 4"/>
+<circle cx="417.00358055923454" cy="299.46396523413705" r="6" fill="#41557a" stroke="white"/>
+<text x="392.00358055923454" y="345.0538201287068" text-anchor="end" fill="#41557a">LightGBM</text>
+<circle cx="25" cy="629" r="5" fill="#41557a" stroke="white"/>
+<text x="38" y="634" text-anchor="start" fill="#41557a">LightGBM</text>
+<text x="38" y="652" text-anchor="start" fill="#596579">2.83 µs · 0.382 M/s</text>
+</g>
+</svg>

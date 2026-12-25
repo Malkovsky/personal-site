@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 248" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#143642">
+  <rect width="640" height="248" fill="white"/>
+  <g stroke="#1d6f8c" stroke-width="2" fill="none">
+    <path d="M40 172L80 102L120 172M80 102L160 32L240 102M200 172L240 102L280 172"/>
+    <path id="walk" stroke="#ad5011" stroke-width="6" d="M160 32L80 102L120 172"/>
+  </g>
+  <g stroke="#1d6f8c" stroke-width="2" fill="#ebf7fa">
+    <circle cx="160" cy="32" r="23"/><circle cx="80" cy="102" r="23"/><circle cx="240" cy="102" r="23"/>
+    <circle cx="40" cy="172" r="23" fill="#eee"/><circle cx="120" cy="172" r="23" fill="#ffe3bd"/>
+    <circle cx="200" cy="172" r="23"/><circle cx="280" cy="172" r="23"/>
+  </g>
+  <text x="160" y="40">P</text><text x="80" y="110">Q</text><text x="240" y="110">R</text>
+  <text x="40" y="180">A</text><text x="120" y="180">B</text><text x="200" y="180">C</text><text x="280" y="180">D</text>
+  <text id="answer" x="160" y="231">Ответ: B</text>
+  <g font-family="monospace" xml:space="preserve">
+    <text x="526" y="37">A  B  C  D</text>
+    <g id="rows" text-anchor="end" fill="#526b76">
+      <text x="592" y="79">P: да    1  1  0  0</text>
+      <text x="592" y="119" fill="#ad5011" font-weight="bold">Q: нет   1  0  0  0</text>
+      <text x="592" y="159">R: да    0  0  1  0</text>
+    </g>
+    <path d="M338 184H608" stroke="#1d6f8c"/>
+    <text id="mask" x="592" y="222" text-anchor="end">OR       1  0  0  0</text>
+  </g>
+</svg>
