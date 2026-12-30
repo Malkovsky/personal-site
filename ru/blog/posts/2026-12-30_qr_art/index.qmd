@@ -5,7 +5,7 @@ author: "Николай Мальковский"
 date: "2026-12-30"
 categories: [QR-коды, математика, алгоритмы, обработка изображений]
 image: "images/title.png"
-draft: true
+draft: false
 ---
 
 <style>
