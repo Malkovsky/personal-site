@@ -4,7 +4,7 @@ description: "How to draw a portrait in a QR code without corrupting a single bi
 author: "Nikolay Malkovsky"
 date: "2026-12-30"
 categories: [QR codes, mathematics, algorithms, image processing]
-image: "cover.png"
+image: "cover.jpg"
 draft: false
 ---
 
@@ -18,7 +18,7 @@ draft: false
 }
 </style>
 
-![](cover.png){width=100% fig-alt="A Christmas tree, a portrait in a red hood and a seagull in flight. Each row shows the original followed by black-and-white, grayscale and color QR codes."}
+![](cover.jpg){width=100% fig-alt="A Christmas tree, a portrait in a red hood and a seagull in flight. Each row shows the original followed by black-and-white, grayscale and color QR codes."}
 
 QR codes were invented in 1994, with the computing power of the scanners of the day in mind. As a result, a fair chunk of a QR code is taken up by all sorts of things that help it survive physical damage and, perhaps more importantly, make life considerably easier for whoever has to write the scanner software.
 
