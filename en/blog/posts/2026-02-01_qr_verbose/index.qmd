@@ -14,7 +14,7 @@ I originally wanted to write about Reed–Solomon codes with an illustration bas
 pip install qr-verbose
 ```
 
-[Documentation](https://malkovskynv.sourcecraft.site/qr-verbose/) (English)
+[Documentation](https://github.com/Malkovsky/qr-verbose#readme) (English)
 
 There are many posts about QR codes on Habr — for example, one of the most popular articles of all time is "[Reading a QR code](https://habr.com/ru/articles/127197/)" — and there are plenty of translated articles as well. Unfortunately, they have something in common: if you try to read version 4+ codes (and some version 3 codes) by following those descriptions, you’ll fail. Don’t believe it? Try decoding the QR from the cover image below.
 

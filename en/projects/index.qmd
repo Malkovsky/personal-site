@@ -25,10 +25,10 @@ Interactive algorithm visualizations in Python. Recommended for educational purp
 
 A utility and library for advanced QR code generation with verbose diagnostics. Intended primarily for educational purposes — if you want to understand how a QR code works, this tool is a good place to start.
 
-![](https://malkovskynv.sourcecraft.site/qr-verbose/images/colors_and_numbers.png)
+![](../blog/posts/2026-12-30_qr_art/v3-color.png){fig-alt="QR code color-coded by function"}
 
-- [Sourcecraft](https://sourcecraft.dev/malkovskynv/qr-verbose)
-- [Documentation](https://malkovskynv.sourcecraft.site/qr-verbose/)
+- [GitHub](https://github.com/Malkovsky/qr-verbose)
+- [Online editor](https://malkovsky.github.io/qr-verbose/)
 - [Habr Article](https://habr.com/ru/articles/981968/)
 
 :::

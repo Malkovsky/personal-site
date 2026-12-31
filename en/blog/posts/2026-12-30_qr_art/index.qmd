@@ -1,0 +1,551 @@
+---
+title: "The Art of QR Codes"
+description: "How to draw a portrait in a QR code without corrupting a single bit, and where finite field arithmetic, a high-pass filter and numerical optimization come in."
+author: "Nikolay Malkovsky"
+date: "2026-12-30"
+categories: [QR codes, mathematics, algorithms, image processing]
+image: "cover.png"
+draft: false
+---
+
+<style>
+.quarto-layout-cell .quarto-figure-center figure {
+  display: block;
+  text-align: center;
+}
+.quarto-layout-cell figure figcaption {
+  text-align: center;
+}
+</style>
+
+![](cover.png){width=100% fig-alt="A Christmas tree, a portrait in a red hood and a seagull in flight. Each row shows the original followed by black-and-white, grayscale and color QR codes."}
+
+QR codes were invented in 1994, with the computing power of the scanners of the day in mind. As a result, a fair chunk of a QR code is taken up by all sorts of things that help it survive physical damage and, perhaps more importantly, make life considerably easier for whoever has to write the scanner software.
+
+The built-in Reed–Solomon codes, for instance, let us slap our favorite company's logo right in the middle of a QR code and still scan it. I suspect Masahiro Hara had a slightly different sort of physical damage in mind.
+
+I got curious about how far I could take this. You can see the results at the top of the page. The first column contains the original images. In the other three I encoded a link to [this very article](https://malkovsky.github.io/personal-site/en/blog/posts/2026-12-30_qr_art/) nine times. To my surprise, ZXing-C++ read all nine!
+
+I'll show you what liberties we can take when generating QR codes and how finite field arithmetic, a Gaussian filter, gradient-based optimization and a couple of other tricks can help. You can try it all out in the [online editor](https://malkovsky.github.io/qr-verbose/).
+
+## A quick refresher on QR codes
+
+I've already [written at some length](https://malkovsky.github.io/personal-site/en/blog/posts/2026-02-01_qr_verbose/) about how QR codes work. Here I'll stick to the bits we'll need later.
+
+Here's a version 3 QR code containing a piece of information of the utmost importance at the time of writing: `Happy new year!`
+
+::: {layout-ncol=2}
+![](v3.png){width=100%}
+
+![](v3-color.png){width=100%}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+```sh
+qr-verbose 'Happy new year!' -v 3 -e M -m 0 -t regular -o v3.png
+qr-verbose 'Happy new year!' -v 3 -e M -m 0 \
+  -t color --block-borders -o v3-color.png
+```
+
+</details>
+
+The version determines the size of the QR code. Version 1 is 21 squares (usually called *modules*) on a side. Each subsequent version adds four modules to each side. Ours is 29 × 29.
+
+On the right I've color-coded the same QR code by function. The three big red squares help the scanner find the QR code and work out which way is up. The little green square helps correct geometric distortion, and the two dotted purple lines help reconstruct the grid. In yellow are the Reed–Solomon parity bytes that let us correct errors in the data. The four orange modules in the bottom right corner tell us to expect a sequence of bytes (other options include digits, alphanumeric characters and, of course, kaiju). The next eight modules, in magenta, give the length of the message. In our case that's 15 bytes: one for each letter, two spaces and an exclamation mark. Let's label the characters right on the picture.
+
+::: {layout-ncol=2}
+![](v3-ascii.png){width=100%}
+
+![](v3-pad.png){width=100%}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+```sh
+qr-verbose 'Happy new year!' -v 3 -e M -m 0 \
+  -t ascii --block-borders -o v3-ascii.png
+qr-verbose 'Happy new year!' -v 3 -e M -m 0 \
+  -t color --block-borders --show-padding -o v3-pad.png
+```
+
+</details>
+
+Find the `H` in the bottom right corner of the picture on the left. From there we go up the two rightmost columns, down the next two and so on, skipping the function patterns along the way. After the exclamation mark come four bits marking the end of the message: the terminator. Then you'll see 236 and 17 (`0xEC` and `0x11`) alternating. The standard specifies these values to make large patches of solid black or white less likely.
+
+On the right I've shaded everything between the terminator and the first parity byte gray. A version 3 QR code with error correction level M holds 44 data bytes. We spent 15 on the greeting and another two on the mode, message length and terminator. The encoder dutifully filled the remaining **27 bytes** with alternating `0xEC` and `0x11`.
+
+## Drawing a portrait in the spare bytes
+
+Those 236s and 17s give us most of our artistic freedom. The standard says we have to use those particular bytes for padding. Fortunately, scanners generally stop parsing the message at the terminator. After that, they couldn't care less what's in the padding!
+
+I'll try to fit my portrait in there. Let's shrink it to 29 × 29 pixels and convert it to black and white. For each padding bit, we'll work out which module it ends up in and take the color of the corresponding pixel. If the QR mask is going to flip the bit, we'll flip it ourselves in advance. Only then do we compute the parity bytes.
+
+::: {layout-ncol=3 layout-valign="center"}
+![](malkovsky.png){width=78.38% fig-align="center" fig-alt="Original portrait of the author."}
+
+![](bw29.png){width=78.38% fig-align="center" fig-alt="Black-and-white portrait at 29 × 29 pixels."}
+
+![](portrait3.png){width=100% fig-alt="Portrait in the padding of a version 3-M QR code."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png)
+
+```sh
+qr-verbose 'Happy new year!' -v 3 -e M -m 0 \
+  -i malkovsky.png --embedding padding -o portrait3.png
+```
+
+</details>
+
+I don't know about you, but I didn't recognize myself. Apparently I don't fit in 27 bytes. Of the 841 modules I got just 216, and so far I don't get to pick which ones.
+
+Let's try version 10 with error correction level L. While we're at it, let's replace the greeting with a link to [my homepage](https://malkovsky.github.io/personal-site/en). Of the 274 data bytes, 44 go to the URL and another three to the mode, length and terminator (starting with version 10, the length field in byte mode takes up 16 bits). That leaves **227 bytes for the portrait, or 1,816 modules out of 3,249**.
+
+::: {layout-ncol=2}
+![](map10.png){width=100% fig-alt="Padding in a version 10-L QR code, shown in gray."}
+
+![](blocks10.png){width=100% fig-alt="The four Reed–Solomon blocks in different colors."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+```sh
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -t color --block-borders --show-padding -o map10.png
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -t color --block-borders --show-blocks --show-padding -o blocks10.png
+```
+
+</details>
+
+Look at the bottom right corner of the picture on the left. How on earth did the padding get into the middle of the length field if we added it at the very end?
+
+In the previous example we had just one Reed–Solomon block. At error correction levels Q and H we get multiple blocks as early as version 3. At level M we get them in version 4, and at level L we have to wait until version 6.
+
+We have four blocks here. We fill the first one, then the second, the third and the fourth. They hold 68, 68, 69 and 69 data bytes, respectively. The entire URL, all the bookkeeping and another 21 bytes of padding fit in the first block. The other three contain nothing but padding in their data sections.
+
+On the right I've given each block its own color. Follow the familiar route up from the bottom right corner. First come the first bytes of all four blocks, then the second bytes, then the third and so on. This is called *interleaving*. So three bytes of padding have slipped in between the first and second bytes of block one. And the length field starts in the first byte of that block and doesn't end until the third!
+
+This actually suits us quite well. Now we can draw in the gaps between the bytes of the URL too. Let's try the same trick with the portrait, this time on a 57 × 57 grid.
+
+::: {layout-ncol=3 layout-valign="center"}
+![](malkovsky.png){width=87.69% fig-align="center" fig-alt="Original portrait of the author."}
+
+![](bw57.png){width=87.69% fig-align="center" fig-alt="Black-and-white portrait at 57 × 57 pixels."}
+
+![](portrait-pad.png){width=100% fig-alt="Portrait in the padding of a version 10-L QR code."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png)
+
+```sh
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -i malkovsky.png --embedding padding -o portrait-pad.png
+```
+
+</details>
+
+That's more like it. Still no room to draw on the left, though. That's where the parity bytes are. If only there were something we could do about those...
+
+## Reed–Solomon codes
+
+Reed–Solomon codes were actually what I meant to write about in [my previous article on QR codes](https://malkovsky.github.io/personal-site/en/blog/posts/2026-02-01_qr_verbose/), but I got a little carried away with the QR codes themselves. As you can see, it's happening again.
+
+I think Reed–Solomon codes are one of the most beautiful and useful applications of finite field arithmetic. Since their invention in 1960 they've helped transmit pictures from Voyager 2, put music on CDs and deliver satellite TV. They've also found their way into high-speed Ethernet and, of course, QR codes.
+
+I won't go into how they work here (perhaps the third time around I'll manage to write a whole article about them). We'll only need a few of their properties.
+
+An $\mathrm{RS}(n, k)$ code over a finite field with $q$ elements lets us append $n-k$ parity symbols to $k$ data symbols. Depending on what we want to do at the decoding end, we can:
+
+- detect up to $n-k$ errors;
+- locate and correct up to $\lfloor (n-k)/2 \rfloor$ errors;
+- recover up to $n-k$ corrupted symbols if we know their positions in advance (these are called *erasures*).
+
+In QR codes the symbols are bytes, we do the arithmetic in $\mathrm{GF}(256)$, and scanners generally go with option two. As far as the Reed–Solomon code is concerned, it makes absolutely no difference whether we corrupt one bit in a byte or all eight.
+
+These codes do have one rather annoying limitation. The classical $\mathrm{RS}(n, k)$ construction requires $n \leq q$. A very common variant, the one used in QR codes among other things, requires $n < q$. So a single codeword, parity bytes and all, can be at most 255 bytes long. That's one reason we have to split large QR codes into blocks.
+
+Back to the portrait. Remember, we have four Reed–Solomon blocks: two $\mathrm{RS}(86, 68)$ and two $\mathrm{RS}(87, 69)$. Each has 18 parity bytes.
+
+What does that give us to work with as artists?
+
+**First**, we can get away with corrupting another 9 bytes in each block. That's how we got away with sticking a logo in the middle of a QR code. There's a catch, of course. The more errors we introduce ourselves, the fewer we can leave to the outside world.
+
+**Second**, and much more interestingly, we can use the third property of Reed–Solomon codes. Who says the bytes we recover have to be the parity bytes?
+
+Suppose one of the parity bytes lands right on my eye and a padding byte lands somewhere in the background. Let's put whatever we'd like my eye to look like in the first byte and declare the second one unknown. Together with the remaining 17 parity bytes, that gives us exactly 18 erasures. We know their positions perfectly well. We picked them ourselves. All that's left is to recover those 18 bytes.
+
+We did all this while generating the QR code. The scanner gets a valid codeword and can still correct 9 errors in it.
+
+### Choosing which bytes to draw with
+
+Now let's do this for the whole portrait at once. I drew an importance map, painting my face in light shades and the background in dark ones. The lighter the pixel, the more I want the corresponding module to match the portrait.
+
+For each padding byte and each parity byte, let's add up the brightness values of the eight corresponding pixels on the map. In each block we'll leave the 18 bytes with the lowest sums unknown and draw the portrait in the rest. The URL and the bookkeeping bits are off limits, of course.
+
+On the left I've kept the previous version for comparison, the one where we drew only in the padding. On the right is what we got by shuffling the drawing duties around.
+
+::: {layout-ncol=2 layout-valign="center"}
+![](portrait-pad.png){width=100% fig-alt="Portrait drawn using only padding bytes."}
+
+![](portrait-byte.png){width=100% fig-alt="QR portrait with bytes selected using the importance map."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png) and [importance map](malkovsky-importance.png)
+
+```sh
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -i malkovsky.png --embedding padding -o portrait-pad.png
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -i malkovsky.png --importance-byte-mask malkovsky-importance.png \
+  -o portrait-byte.png
+```
+
+</details>
+
+Alas, it doesn't look much more like me. But being able to choose exactly where to draw will come in handy. For instance, what do we do if two bits of a byte land on my eye and the other six land in the background?
+
+### From bytes to bits
+
+Reed–Solomon codes in QR codes work with whole bytes, whereas you and I draw pictures one bit at a time. Can we put any of those nice properties of Reed–Solomon codes to work on individual bits?
+
+It turns out we can!
+
+Reed–Solomon codes are linear. In fact, they're linear over both $\mathrm{GF}(256)$ and $\mathrm{GF}(2)$. The latter follows from the fact that addition in $\mathrm{GF}(256)$ is just bitwise XOR.
+
+What does that buy us?
+
+Let's take the first block of our QR code. We have 21 padding bytes and 18 parity bytes. That gives us 168 bits we can do whatever we like with and 144 bits that depend linearly on them (up to a constant determined by the message).
+
+Let's flip each of the 168 padding bits in turn, recompute the parity bytes and see which bits have changed. We'll start from the original state each time.
+
+We get 168 bit masks, each 312 bits long. Each mask marks exactly one padding bit and, as a rule, quite a few parity bits. Now suppose I want to flip two padding bits at once. Which parity bits do I have to change? Since the code is linear, we just XOR the two corresponding masks. Any bit we were going to flip twice stays put.
+
+So we can apply any combination of these masks to our block (by *apply* I mean XOR from here on), and we'll still have a valid codeword!
+
+Let's sort all 312 bits in decreasing order of importance to the portrait and go through them in that order. Say we want to paint the next module black.
+
+1. Find any mask that flips the corresponding bit. If there isn't one, we can no longer change the color of this module. Move on to the next one.
+2. If the module is white, apply the mask to our block.
+3. To make sure nobody repaints the module we worked so hard to paint, apply our mask to every other mask that flips this bit. They'll all have a zero in that position now.
+4. Throw away the mask we picked.
+
+Notice that we do the last two steps even if the module was black to begin with. Some of you may have recognized Gaussian elimination over the field with two elements.
+
+For those of you who like a bit of formalism, let's write down the problem we just solved. Number the modules in decreasing order of importance (break ties however you like, but stick to that order). Put our 168 masks into the columns of a $312 \times 168$ binary matrix $A$. Let $b$ be the vector of original module colors and $y$ the vector of desired colors. The vector $x$ tells us which masks to apply.
+
+Here's the problem:
+
+$$
+\underset{x \in \mathrm{GF}(2)^{168}}{\operatorname{lexmin}}
+\; (Ax \oplus b \oplus y).
+$$
+
+The ones in this vector mark the places where we got the color wrong. Given two vectors, we prefer the one with a zero in the first position where they differ. That's why, if we can still give the next module the right color, we don't care in the slightest what it'll cost the other modules.
+
+And we've solved this problem **exactly**.
+
+Let's do the same for the other three blocks. On the left is the result of optimizing one byte at a time, on the right one bit at a time.
+
+::: {layout-ncol=2}
+![](portrait-byte.png){width=100% fig-alt="Portrait drawn by selecting whole bytes using the importance map."}
+
+![](portrait-bit.png){width=100% fig-alt="Portrait drawn by selecting individual bits using the same map."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png) and [importance map](malkovsky-importance.png)
+
+```sh
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -i malkovsky.png --importance-byte-mask malkovsky-importance.png \
+  -o portrait-byte.png
+qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+  -i malkovsky.png --importance-bit-mask malkovsky-importance.png \
+  -o portrait-bit.png
+```
+
+</details>
+
+Having spent a fair amount of time implementing this lovely algorithm, I discovered that the portrait hadn't improved. If we add up the values on the importance map wherever the QR code differs from the black-and-white portrait and divide by the sum over the entire map, it's actually a little worse: 12.82% versus 12.77%.
+
+To be fair, we never asked the algorithm to minimize that sum. If $w_i$ is the importance of module $i$, minimizing the weighted Hamming distance for the first block would look like this:
+
+$$
+\min_{x \in \mathrm{GF}(2)^{168}}
+\sum_{i=1}^{312} w_i \, [(Ax \oplus b)_i \ne y_i].
+$$
+
+Our algorithm, on the other hand, will happily sacrifice a dozen modules with priority 100 for one with priority 101.
+
+I should point out that so far we haven't invented anything fundamentally new. In 2012 Russ Cox, one of the developers of Go, wrote a wonderful article called [QArt Codes](https://research.swtch.com/qart). He got his spare bits a little differently, but the idea of using pixel importance to choose the elimination order in Gaussian elimination is the same. In fact, by now we've more or less reproduced QArt.
+
+## From black and white to shades of gray
+
+So far we've taken quite a few liberties with the contents of the QR code, but we've been terribly conservative about drawing it: black squares on a white background. As you might imagine, scanners can tell light modules from dark ones even when they aren't quite white or quite black. Let's take advantage of that.
+
+From here on we run the risk of producing a QR code that scans beautifully on my phone and doesn't scan at all on yours. So under each picture I'll give the percentage of attempts in which I managed to read back exactly what I put in. Let's call it *readability*.
+
+I'll use the same test as in the [online editor](https://malkovsky.github.io/qr-verbose/). We take four open-source scanners (ZXing-C++, ZBar, jsQR and OpenCV) and show each one the original image and 19 variations on it. We simulate some of the effects of taking a picture with a camera: downscaling, rotation, changes in perspective, blur, JPEG compression and changes in contrast and lighting. Only exact matches count. That's 80 attempts per image.
+
+Let's give each module its own shade of gray. Say the brightness at some point in my portrait is 170 (0 is black, 255 is white), and the corresponding module is white. Let's allow it to darken by up to 20% of the full range, or 51. That gets us down to 204. If we allow 40%, we can match the original 170 exactly.
+
+We'll do the reverse for black modules and leave the function patterns alone for now.
+
+::: {layout-ncol=3}
+![Max. shift: 0%<br>Readability: 98.75%](portrait-bit.png){fig-alt="Black-and-white QR portrait."}
+
+![Max. shift: 20%<br>Readability: 50%](tone200.png){fig-alt="QR code with brightness shifts of up to 20%."}
+
+![Max. shift: 40%<br>Readability: 0%](tone400.png){fig-alt="QR code with brightness shifts of up to 40%."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png) and [importance map](malkovsky-importance.png)
+
+```sh
+for g in 0 0.2 0.4; do
+  qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+    -i malkovsky.png --importance-bit-mask malkovsky-importance.png \
+    -g "$g" -o "gray-$g.png"
+done
+```
+
+</details>
+
+Not a single scanner could read the picture on the right. And that's with no black module brighter than 102 and no white module darker than 153. I checked: threshold it at 128 and you get exactly the picture on the left!
+
+### Drawing inside a module
+
+If you were writing a scanner, how would you decide what color a module was? I'd start by looking at the pixel in the middle. Near the edge it's all too easy to pick up a bit of the neighboring module by mistake. It'd have a much harder time getting all the way to the middle. That's exactly how one of our four scanners, jsQR, samples the grid.
+
+Let's take the very QR code that none of the four scanners could read and restore each module to its rightful black or white. Just in the middle, though.
+
+Take a black module we lightened to 102 last time. It occupies 12 × 12 pixels in the image. Let's paint a 6 × 6 square in the middle black. To keep the average brightness of the module unchanged, we'll have to lighten the remaining three quarters of its area to 102 / 0.75 = 136.
+
+::: {layout-ncol=2}
+![Entire module: 102](module-solid.svg){width=150 fig-alt="Module with uniform brightness of 102."}
+
+![Center: 0, border: 136](module-center.svg){width=150 fig-alt="Black 6 × 6 square inside a gray 12 × 12 module."}
+:::
+
+We'll do the reverse for white modules. Now let's see if we can guess how big a square the scanner needs in the middle.
+
+::: {layout-ncol=3}
+![No center square<br>Readability: 0%](tone400.png){fig-alt="QR code with uniformly shaded modules."}
+
+![2 × 2<br>Readability: 60%](center2-0.png){fig-alt="QR code with 2 × 2 pixel centers."}
+
+![6 × 6<br>Readability: 75%](center6-0.png){fig-alt="QR code with 6 × 6 pixel centers."}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png) and [importance map](malkovsky-importance.png)
+
+```sh
+for c in 0 0.16666666666666666 0.5; do
+  qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+    -i malkovsky.png --importance-bit-mask malkovsky-importance.png \
+    -g 0.4 -c "$c" -o "center-$c.png"
+done
+```
+
+</details>
+
+In the middle picture we gave the scanner just 4 pixels out of 144. That was enough for 48 successful reads out of 80. On the right, ZXing-C++, ZBar and jsQR read everything I threw at them. OpenCV still couldn't read a thing.
+
+And yet, if you replace each module with a single pixel by averaging the brightness and rounding to the nearest integer, all three images are identical, pixel for pixel!
+
+### Increasing the resolution
+
+Last time we painted the 36 pixels in the middle of each module to please the scanner. Who exactly were we trying to please by painting the other 108 pixels all the same color?
+
+Here's the same module from my portrait with two different ways of shading the border. The numbers are brightness values from 0 to 255. We'll leave the black 6 × 6 square in the middle alone for now.
+
+::: {layout-ncol=2}
+![Four border segments](tile-edges.svg){width=300}
+
+![3 × 3 grid](tile-grid.svg){width=300}
+:::
+
+On the left I split the border along the diagonals and averaged the brightness of the corresponding part of the portrait for each of the four sides. Then I shifted all four values by the same amount to keep the average brightness of the border at the desired level.
+
+On the right I divided the module into nine 4 × 4 squares. In each of the eight outer squares we can independently set the brightness of the part that falls on the border. Look at the top strip, for instance. Now we can lighten the middle without touching the corners.
+
+Let's average the brightness in each little square. We now have a 171 × 171 image instead of 57 × 57. Let's pick the brightness values that make it look as much like the portrait as possible. I measure similarity using [SSIM](https://www.cns.nyu.edu/~lcv/ssim/) with an extra penalty for edges that don't line up. I also add a penalty if the average brightness of a whole module strays outside the limits we set earlier.
+
+Now let's allow ourselves to adjust the brightness of **every one of the 467,856 pixels**, including those in the middle of each module. Let $X$ be the resulting image, $X_0$ the result of the previous step and $Y$ the original portrait. All three are 684 × 684, and I've scaled the brightness values to the range from 0 to 1.
+
+If $P$ replaces each 4 × 4 square with a single pixel of average brightness, here's the problem I solved:
+
+$$
+\min_{0\le X_i\le 1}\left[
+-\operatorname{EdgeSSIM}(X,Y)
++\frac{\lambda}{2}\operatorname{MSE}(PX,PX_0)
+\right].
+$$
+
+The first term rewards similarity to the full-resolution portrait (Edge-SSIM is what I call the modified SSIM I described above). The second penalizes changes in average brightness on the 171 × 171 grid. For instance, if we lighten one pixel and darken its neighbor in the same little square by the same amount, the penalty doesn't change at all!
+
+In this example $\lambda=100$, and MSE is the mean squared difference in brightness. I used SciPy's L-BFGS-B to solve both problems.
+
+::: {layout-ncol=2}
+![Uniform border<br>Readability: 75%](center6-0.png){width=100%}
+
+![Four border segments<br>Readability: 75%](compare-edges.png){width=100%}
+
+![3 × 3 grid<br>Readability: 71.25%](compare-grid.png){width=100%}
+
+![Per-pixel optimization<br>Readability: 53.75%](jointprobe0.png){width=100%}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png) and [importance map](malkovsky-importance.png)
+
+```sh
+pip install 'qr-verbose[art]'
+portrait() {
+  qr-verbose 'https://malkovsky.github.io/personal-site/en' -v 10 -e L -m 0 \
+    -i malkovsky.png --importance-bit-mask malkovsky-importance.png "$@"
+}
+portrait -g 0.4 -c 0.5 -o center6-0.png
+portrait --optimize edges --border 1/4 -o compare-edges.png
+portrait --optimize grid --border 1/4 -o compare-grid.png
+portrait --optimize joint --border 1/4 --resolution 780 -o jointprobe0.png
+```
+
+In `edges` mode the program first optimizes the average brightness of the borders on the 57 × 57 grid as well. The diagrams above show the 41st module from the left in the 36th row from the top, excluding the white margins.
+
+</details>
+
+As expected, we got quite a bit more detail at the higher resolution. Readability took a hit, though.
+
+### A high-pass filter and local contrast
+
+Remember how I drew the importance map? I told the algorithm that, broadly speaking, my face mattered more to me than the background. I forgot to mention that my eyes mattered a bit more to me than my forehead. Could we dispense with my artistic talents altogether?
+
+Let's blur the portrait with a Gaussian filter and subtract the result from the original. In the middle of my forehead we'll get practically zero. At the boundary between the pupil and the white of the eye we'll get quite a difference. We've just implemented a very simple *high-pass filter*. The larger the absolute difference, the sooner we consider the corresponding bit. The sign tells us which color we want: black if the pixel is darker than its surroundings, white if it's lighter.
+
+Let's use the same reasoning to choose the brightness of the modules themselves. Imagine half the QR code is in the sun and the other half in the shade. A black module in the sun could easily be brighter than a white one in the shade.
+
+Let's try the blurring trick again, only this time we'll blur the QR code itself. What happens to a black module on a light background? It gets lighter. A white one on a dark background gets darker. The more the brightness changes, the more the module stood out from its neighbors to begin with.
+
+In `--adaptive` mode I set a minimum contrast. Say a black module was supposed to get at least 20 units brighter when blurred but only gained 12. I add a penalty for the missing 8. Rather than guess which neighbors the scanner will take into account, I repeat the calculation for three values of σ: 1.15, 2.4 and 3.3 modules.
+
+::: {layout-ncol=3}
+![Hand-drawn map, λ = 100<br>Readability: 52.5%<br>Edge-SSIM: 0.604](trade0.png){width=100%}
+
+![Adaptive, λ = 100<br>Readability: 48.75%<br>Edge-SSIM: 0.639](trade100.png){width=100%}
+
+![Adaptive, λ = 200<br>Readability: 72.5%<br>Edge-SSIM: 0.599](trade200.png){width=100%}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+[Original portrait](malkovsky.png) and [importance map](malkovsky-importance.png)
+
+```sh
+portrait() {
+  qr-verbose 't.me/a_zachem_eto_nuzhno' -v 10 -e L -m 5 \
+    -i malkovsky.png --optimize joint --resolution 780 \
+    --border 1/6 --joint-iterations 35 "$@"
+}
+portrait --importance-bit-mask malkovsky-importance.png \
+  --joint-weight 100 -o trade0.png
+for w in 100 200; do
+  portrait --adaptive --border-amplitude 0.4 --contrast-strength 0.5 \
+    --joint-weight "$w" -o "trade$w.png"
+done
+```
+
+</details>
+
+## Adding color
+
+After everything we've done, drawing QR codes in color is going to be embarrassingly easy. I will, however, finally have to switch portraits. Let's also put the full URL of this article back in the QR code.
+
+::: {layout-ncol=3 layout-valign="center"}
+![Original photo](photo.png){width=87.69% fig-align="center"}
+
+![Grayscale<br>Readability: 90%](photo-gray.png){width=100%}
+
+![Color QR code<br>Readability: 96.25%](photo-color.png){width=100%}
+:::
+
+<details>
+<summary>Commands to reproduce these images</summary>
+
+```sh
+portrait() {
+  qr-verbose 'https://malkovsky.github.io/personal-site/en/blog/posts/2026-12-30_qr_art/' -v 10 -e L -m 5 \
+    -i photo.png --adaptive --optimize joint --resolution 780 --border 1/6 \
+    --border-amplitude 0.4 --contrast-strength 0.5 \
+    --joint-weight 100 --joint-iterations 35 "$@"
+}
+portrait -o photo-gray.png
+portrait --color -o photo-color.png
+```
+
+</details>
+
+Pick a pixel on the red hood. When we converted the photo to grayscale, we replaced three numbers $(R,G,B)$ with one, the brightness $Y$ of that pixel. This time let's keep track of exactly what we lost:
+
+$$
+C=(R-Y,\ G-Y,\ B-Y).
+$$
+
+If we add $C$ to the triple $(Y,Y,Y)$, we get the original pixel back. Instead, we'll add it to a gray pixel with the brightness $Y'$ we picked for the QR code:
+
+$$
+(R',G',B')=(Y',Y',Y')+\alpha C.
+$$
+
+Where did $\alpha$ come from? Imagine the red channel was already at 255 and we decided to make the pixel even brighter. We'll have to give up a little saturation. I start with $\alpha=1.25$ (I like bright colors) and, if necessary, turn it down just enough to keep all three numbers between 0 and 255.
+
+## Conclusion {#conclusion}
+
+Friends, be smart. Be educated. Instead of slapping a logo on top of a QR code, slap a QR code on top of the logo!
+
+In lieu of a conclusion, here's a little gallery.
+
+::: {layout-ncol=3}
+![](images/boomburum.png){width=100%}
+
+![](images/eva.png){width=100%}
+
+![](trial-seagull2.png){width=100%}
+
+![](images/stc.png){width=100%}
+
+![](images/toucan.png){width=100%}
+
+![](images/new_year.png){width=100%}
+:::
+
+You can try your own pictures in the [online editor](https://malkovsky.github.io/qr-verbose/) or dig through the [source on GitHub](https://github.com/Malkovsky/qr-verbose). If you're curious about how people tackle this problem with neural networks, I recommend taking a look at [ArtCoder](https://github.com/SwordHolderSH/ArtCoder) and [QRBTF](https://qrbtf.com/).
+
+As for that article on Reed–Solomon codes, I think next time I'll do without illustrations.
+
+Happy New Year!

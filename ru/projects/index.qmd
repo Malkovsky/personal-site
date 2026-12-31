@@ -26,10 +26,10 @@ title-block-banner: true
 Утилита и библиотека для расширенной генерации QR-кодов с подробной диагностикой. Предназначено в первую очередь для образовательных целей -- если хотите разобраться как устроен QR код, рекомендую посмотреть на эту утилиту.
 
 
-![](https://malkovskynv.sourcecraft.site/qr-verbose/images/colors_and_numbers.png)
+![](../blog/posts/2026-12-30_qr_art/v3-color.png){fig-alt="Элементы QR-кода раскрашены по назначению"}
 
-- [Sourcecraft](https://sourcecraft.dev/malkovskynv/qr-verbose)
-- [Документация](https://malkovskynv.sourcecraft.site/qr-verbose/)
+- [GitHub](https://github.com/Malkovsky/qr-verbose)
+- [Онлайн-редактор](https://malkovsky.github.io/qr-verbose/)
 - [Статья на Хабр](https://habr.com/ru/articles/981968/)
 
 :::
